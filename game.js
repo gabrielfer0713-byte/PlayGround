@@ -17,16 +17,66 @@ for(let i=-5;i<=5;i++){if(i===0)continue;const dash=new THREE.Mesh(new THREE.Box
 // Add a handful of pale architectural silhouettes; the play space itself stays white.
 function box(parent,w,h,d,material,x,y,z,bevel=false){let mesh;if(bevel){const g=new THREE.BoxGeometry(w,h,d,1,1,1);mesh=new THREE.Mesh(g,material)}else mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh}
 for(let i=0;i<14;i++){const side=i%2?1:-1,z=-11-i*5.7,w=2.1+(i%3)*.65,h=3+(i%4)*1.15;const b=box(scene,w,h,2.2,mat(i%3?'#eceef1':'#e7e9ed'),side*(12+(i%3)*3),h/2,z);const trim=box(scene,w+.05,.09,2.25,mat('#dfe2e7'),b.position.x,h-.18,z);for(let y=1.25;y<h-.5;y+=1.3){box(scene,.48,.62,.03,mat('#d5e0e8'),b.position.x-w/2+.5,y,z+1.12);box(scene,.48,.62,.03,mat('#d5e0e8'),b.position.x+w/2-.5,y,z+1.12)}}
-// Flash-like low-poly runner character with articulated limbs.
-const player=new THREE.Group();scene.add(player);player.position.set(0,0,2.2);player.rotation.y=Math.PI;
+// Detailed low-poly armored speed hero, oriented with the face toward +Z.
+const player=new THREE.Group();scene.add(player);player.position.set(0,0,2.2);player.rotation.y=0;
 const model=new THREE.Group();player.add(model);
-const torso=new THREE.Group();torso.position.y=1.17;model.add(torso);box(torso,.64,.68,.34,mats.red,0,0,0);box(torso,.68,.15,.37,mats.darkred,0,-.24,0);box(torso,.5,.13,.36,mats.yellow,0,.2,0);
-// chest lightning crest
-const crest=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,.035,6),mats.yellow);crest.rotation.x=Math.PI/2;crest.position.set(0,.05,.187);torso.add(crest);const crestBolt=new THREE.Mesh(new THREE.ConeGeometry(.055,.15,3),mats.red);crestBolt.rotation.z=Math.PI;crestBolt.position.set(0,.05,.22);torso.add(crestBolt);
-const head=new THREE.Group();head.position.y=1.77;model.add(head);const headMesh=new THREE.Mesh(new THREE.SphereGeometry(.27,8,6),mats.red);headMesh.scale.set(.88,1.05,.86);headMesh.castShadow=true;head.add(headMesh);const face=new THREE.Mesh(new THREE.BoxGeometry(.28,.11,.08),mats.skin);face.position.set(0,-.03,.22);head.add(face);for(const s of [-1,1]){const eye=new THREE.Mesh(new THREE.BoxGeometry(.08,.035,.025),mats.eye);eye.position.set(s*.075,.055,.265);head.add(eye);const ear=new THREE.Mesh(new THREE.ConeGeometry(.08,.2,4),mats.yellow);ear.rotation.z=s*.65;ear.position.set(s*.24,.12,0);head.add(ear)}
-const limbs=[];function makeLimb(x,y,arm){const pivot=new THREE.Group();pivot.position.set(x,y,0);model.add(pivot);const upper=box(pivot,arm?.23:.27,arm?.39:.44,arm?.24:.28,arm?mats.red:mats.darkred,0,-.19,0);const joint=new THREE.Group();joint.position.y=-.39;pivot.add(joint);box(joint,arm?.2:.24,arm?.34:.38,arm?.22:.25,arm?mats.red:mats.darkred,0,-.16,0);box(joint,arm?.22:.3,.11,.29,arm?mats.yellow:mats.yellow,0,-.35,.025);limbs.push({pivot,arm,side:x<0?-1:1,joint});return pivot}
-makeLimb(-.39,1.42,true);makeLimb(.39,1.42,true);makeLimb(-.19,.88,false);makeLimb(.19,.88,false);
-const shadow=new THREE.Mesh(new THREE.CircleGeometry(.65,20),new THREE.MeshBasicMaterial({color:'#b8bdc8',transparent:true,opacity:.22}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.025;player.add(shadow);
+
+const armorRed=mat('#a91f28',.58,.12);
+const armorRedLight=mat('#c52d35',.48,.12);
+const armorGold=mat('#dba72e',.42,.38);
+const armorGoldLight=mat('#f2c64d',.38,.42);
+const armorDark=mat('#66171d',.62,.08);
+
+const torso=new THREE.Group();torso.position.y=1.18;model.add(torso);
+const chest=new THREE.Mesh(new THREE.SphereGeometry(.48,8,6),armorRedLight);chest.scale.set(.82,.72,.48);chest.position.set(0,.04,0);chest.castShadow=true;torso.add(chest);
+box(torso,.78,.13,.42,armorDark,0,-.34,0);
+for(const s of [-1,1]){
+  box(torso,.09,.48,.38,armorRed,s*.29,-.02,.025);
+  const chestPlate=new THREE.Mesh(new THREE.CylinderGeometry(.15,.22,.07,6),armorRed);chestPlate.rotation.x=Math.PI/2;chestPlate.position.set(s*.22,.06,.31);torso.add(chestPlate);
+}
+// layered abdominal armor
+for(let i=0;i<3;i++){const abs=new THREE.Mesh(new THREE.BoxGeometry(.48-i*.055,.13,.34),i%2?armorRed:armorDark);abs.position.set(0,-.04-i*.15,.02);abs.castShadow=true;torso.add(abs)}
+// gold lightning insignia
+const crest=new THREE.Mesh(new THREE.CylinderGeometry(.18,.18,.035,8),armorGoldLight);crest.rotation.x=Math.PI/2;crest.position.set(0,.12,.34);torso.add(crest);
+const boltShape=new THREE.Shape();boltShape.moveTo(.02,.09);boltShape.lineTo(-.09,.09);boltShape.lineTo(-.02,-.01);boltShape.lineTo(-.12,-.01);boltShape.lineTo(.08,-.15);boltShape.lineTo(.03,-.04);boltShape.lineTo(.13,-.04);boltShape.closePath();
+const crestBolt=new THREE.Mesh(new THREE.ShapeGeometry(boltShape),mat('#fff7ba',.35,.15));crestBolt.position.set(0,.12,.36);crestBolt.scale.set(.75,.75,.75);torso.add(crestBolt);
+
+const head=new THREE.Group();head.position.y=1.76;model.add(head);
+const cowl=new THREE.Mesh(new THREE.SphereGeometry(.27,8,6),armorRed);cowl.scale.set(.9,1.05,.9);cowl.castShadow=true;head.add(cowl);
+const mask=new THREE.Mesh(new THREE.BoxGeometry(.29,.16,.09),mats.skin);mask.position.set(0,-.035,.235);head.add(mask);
+for(const s of [-1,1]){
+  const brow=new THREE.Mesh(new THREE.BoxGeometry(.115,.035,.025),armorGoldLight);brow.position.set(s*.075,.06,.267);brow.rotation.z=s*.12;head.add(brow);
+  const eye=new THREE.Mesh(new THREE.BoxGeometry(.065,.025,.012),mats.eye);eye.position.set(s*.075,.04,.295);head.add(eye);
+  const ear=new THREE.Mesh(new THREE.CylinderGeometry(.065,.065,.06,6),armorGold);ear.rotation.z=Math.PI/2;ear.position.set(s*.28,-.03,.02);head.add(ear);
+  const wing=new THREE.Mesh(new THREE.ConeGeometry(.07,.22,4),armorGoldLight);wing.rotation.z=s*.82;wing.position.set(s*.25,.12,-.02);head.add(wing);
+}
+
+const limbs=[];function makeLimb(x,y,arm){
+  const pivot=new THREE.Group();pivot.position.set(x,y,0);model.add(pivot);
+  if(arm){
+    const shoulder=new THREE.Mesh(new THREE.SphereGeometry(.18,7,5),armorRed);shoulder.scale.set(.72,1,.85);shoulder.position.set(0,-.03,.02);shoulder.castShadow=true;pivot.add(shoulder);
+    const shoulderGold=new THREE.Mesh(new THREE.CylinderGeometry(.13,.16,.10,7),armorGold);shoulderGold.rotation.z=Math.PI/2;shoulderGold.position.set(x<0?-.09:.09,-.03,0);pivot.add(shoulderGold);
+  }
+  const upper=box(pivot,arm?.19:.25,arm?.42:.40,arm?.20:.28,arm?armorRed:armorRed,0,-.24,0);
+  const joint=new THREE.Group();joint.position.y=-.46;pivot.add(joint);
+  box(joint,arm?.17:.22,arm?.35:.38,arm?.19:.24,arm?armorRed:armorDark,0,-.16,0);
+  if(arm){
+    box(joint,.23,.13,.27,armorGold,-0,-.33,.025);
+    box(joint,.20,.09,.29,armorRedLight,0,-.43,.03);
+  }else{
+    box(joint,.27,.12,.31,armorGold,0,-.36,.015);
+    box(joint,.31,.28,.30,armorRed,0,-.54,.025);
+    box(joint,.34,.09,.33,armorGoldLight,0,-.70,.025);
+  }
+  limbs.push({pivot,arm,side:x<0?-1:1,joint});return pivot;
+}
+makeLimb(-.43,1.40,true);makeLimb(.43,1.40,true);makeLimb(-.20,.82,false);makeLimb(.20,.82,false);
+// belt and back emblem
+box(model,.86,.13,.42,armorGold,0,.68,0);
+box(model,.66,.08,.44,armorGoldLight,0,.82,0);
+const backEmblem=new THREE.Mesh(new THREE.ConeGeometry(.12,.30,6),armorGoldLight);backEmblem.rotation.x=-Math.PI/2;backEmblem.position.set(0,1.22,-.34);model.add(backEmblem);
+
+const shadow=new THREE.Mesh(new THREE.CircleGeometry(.72,24),new THREE.MeshBasicMaterial({color:'#9fa5b1',transparent:true,opacity:.24}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.025;player.add(shadow);
 // Props: movable blocky architecture and a suspended heavy bag.
 const props=[];function addProp(group,kind,weight=1){group.userData={kind,weight,velocity:new THREE.Vector3(),spin:new THREE.Vector3(),baseY:group.position.y,active:true};props.push(group);scene.add(group);return group}
 function building(x,z,w,h,d,color){const g=new THREE.Group();g.position.set(x,0,z);box(g,w,h,d,mat(color),0,h/2,0);box(g,w+.12,.14,d+.12,mat('#d4d7de'),0,h+.07,0);box(g,w+.14,.12,d+.14,mat('#f7f7f8'),0,.08,0);for(let y=1;y<h-.3;y+=1.45){for(let xx=-w/2+.45;xx<w/2-.1;xx+=.92){box(g,.43,.66,.035,mat('#bad2dc',.38),xx,y,d/2+.02)}}return addProp(g,'building',3)}
@@ -81,6 +131,10 @@ function update(dt){time+=dt;const now=performance.now()/1000;const forward=(key
  if(twister){twister.age+=dt;twister.group.rotation.y+=dt*5;for(let i=0;i<twister.group.children.length;i++){const tor=twister.group.children[i];tor.rotation.z=Math.sin(time*4+i)*.13}for(const p of props){const delta=p.position.clone().sub(twister.center);const dist=delta.length();if(dist<5&&dist>.2){const tang=new THREE.Vector3(-delta.z,0,delta.x).normalize();pushProp(p,tang.clone().add(new THREE.Vector3(0,.35,0)).normalize(),dt*2.2)}}for(const d of drones){const delta=d.position.clone().sub(twister.center);if(delta.length()<5)d.userData.velocity.add(new THREE.Vector3(-delta.z,.2,delta.x).normalize().multiplyScalar(dt*3))}if(twister.age>twister.duration){const center=twister.center;scene.remove(twister.group);twister=null;ringFx(center,'#54c5d2',2.5);spark(center,'#9be5e8',28,11);for(const p of props){const delta=p.position.clone().sub(center);if(delta.length()<14){delta.y=Math.max(.4,delta.y+.5);pushProp(p,delta.normalize(),23)}}for(const d of drones){const delta=d.position.clone().sub(center);if(delta.length()<14)d.userData.velocity.addScaledVector(delta.normalize(),20)}toast(lang==='en'?'WIND BURST! Everything goes flying.':lang==='pt'?'EXPLOSÃO DE VENTO! Tudo pelos ares.':'ウィンドバースト！すべてを吹き飛ばす。')}}
  for(let i=effects.length-1;i>=0;i--){const f=effects[i];f.age+=dt;const t=f.age/f.duration;if(f.update)f.update(f.mesh,t,dt);if(t>=1){scene.remove(f.mesh);f.mesh.geometry?.dispose();if(f.mesh.material?.dispose)f.mesh.material.dispose();effects.splice(i,1)}}
  const sp=Math.round(Math.hypot(velocity.x,velocity.z)*12);ui.speed.textContent=String(sp).padStart(3,'0');energy=Math.max(42,100-(now-phaseUntil<0?14:0)-(now<freezeUntil?10:0));ui.fill.style.width=energy+'%';ui.energy.textContent=energy+'%';ui.cards[3].querySelector('.power-status').textContent=now<phaseUntil?Math.ceil(phaseUntil-now)+'S':'READY';ui.cards[4].querySelector('.power-status').textContent=now<freezeUntil?Math.ceil(freezeUntil-now)+'S':'READY';
- const desired=new THREE.Vector3(player.position.x+Math.sin(player.rotation.y)*8,player.position.y+7,player.position.z+Math.cos(player.rotation.y)*8);camera.position.lerp(desired,1-Math.exp(-dt*2.6));const look=player.position.clone().add(new THREE.Vector3(0,1.05,0));camera.lookAt(look);
+ const forward=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
+  const desired=player.position.clone().addScaledVector(forward,-8).add(new THREE.Vector3(0,6.2,0));
+  camera.position.lerp(desired,1-Math.exp(-dt*3.4));
+  const look=player.position.clone().add(new THREE.Vector3(0,1.18,0)).addScaledVector(forward,1.1);
+  camera.lookAt(look);
 }
 const clock=new THREE.Clock();function frame(){requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.04);update(dt);renderer.render(scene,camera)}frame();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2))});
