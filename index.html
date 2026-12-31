@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#f6f7fb" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <title>FLASHPOINT // Velocity Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main class="game-shell" id="gameShell">
+    <canvas id="game" aria-label="3D Flash training arena"></canvas>
+    <div class="world-vignette"></div>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Flashpoint home"><span class="brand-mark">ϟ</span><span>FLASH<span class="brand-light">POINT</span><small>VELOCITY LAB / 01</small></span></a>
+      <div class="mission"><span class="live-dot"></span><span class="mission-copy"><b id="missionTitle">OPEN TRAINING</b><small id="missionSub">THE CITY IS YOURS TO MOVE</small></span></div>
+      <div class="top-actions"><div class="speed-chip"><span class="speed-icon">↗</span><span><b id="speedReadout">000</b><small>KM/H</small></span></div><button class="icon-btn settings-btn" id="settingsOpen" aria-label="Settings">☷</button></div>
+    </header>
+    <div class="left-rail">
+      <div class="status-card"><div class="status-head"><span class="pulse-ring">ϟ</span><span><b>VELOCITY</b><small>POWER SYSTEM</small></span><i class="status-online">ONLINE</i></div><div class="meter"><span id="energyFill"></span></div><div class="status-foot"><span>CHARGE</span><b id="energyValue">100%</b></div></div>
+      <div class="objective-card"><span class="objective-kicker">FIELD NOTES <i></i></span><b id="objectiveTitle">Test your limits.</b><p id="objectiveText">Move freely, interact with the training props, and try out your speed abilities.</p><div class="objective-line"><span>TRAINING SESSION</span><span>∞</span></div></div>
+    </div>
+    <div class="right-rail"><button class="map-card" id="mapToggle" title="Toggle minimap"><div class="map-top"><span>SECTOR 01</span><span class="map-cross">＋</span></div><div class="mini-map"><span class="map-grid"></span><i class="map-road road-a"></i><i class="map-road road-b"></i><i class="map-road road-c"></i><b class="map-player"></b><span class="map-pin pin-a"></span><span class="map-pin pin-b"></span></div><div class="map-bottom"><span><i class="legend-dot you"></i>YOU</span><span>TRAINING ZONE</span></div></button><div class="hint-card"><span class="hint-key">?</span><span><b>NEED A RUN-UP?</b><small>Shift to break the sound barrier</small></span></div></div>
+    <div class="bottom-ui">
+      <div class="control-cluster movement-cluster"><div class="cluster-label">MOVE <span>WASD / ARROWS</span></div><div class="joystick" id="joystick" aria-label="Movement joystick"><div class="joy-ring"><span class="joy-cross x"></span><span class="joy-cross y"></span><div class="joy-knob" id="joyKnob"><span>✦</span></div></div><span class="joy-caption">DRAG TO MOVE</span></div></div>
+      <div class="power-deck"><div class="deck-heading"><span>VELOCITY ARSENAL</span><i>5 ABILITIES</i></div><div class="power-list">
+        <button class="power-card selected" data-power="1"><span class="power-key">1</span><span class="power-art punch-art"><i>✦</i></span><span class="power-info"><b>Rapidfire</b><small>SUPER PUNCHES</small></span><span class="power-status ready">READY</span></button>
+        <button class="power-card" data-power="2"><span class="power-key">2</span><span class="power-art bolt-art">ϟ</span><span class="power-info"><b>Lightning</b><small>ARC THROW</small></span><span class="power-status ready">READY</span></button>
+        <button class="power-card" data-power="3"><span class="power-key">3</span><span class="power-art tornado-art"><i>〰</i></span><span class="power-info"><b>Twister</b><small>WIND EXPLOSION</small></span><span class="power-status ready">READY</span></button>
+        <button class="power-card" data-power="4"><span class="power-key">4</span><span class="power-art phase-art">◈</span><span class="power-info"><b>Phase Shift</b><small>INTANGIBLE · 8 SEC</small></span><span class="power-status ready">READY</span></button>
+        <button class="power-card" data-power="5"><span class="power-key">5</span><span class="power-art time-art">◷</span><span class="power-info"><b>Time Stop</b><small>FREEZE · 10 SEC</small></span><span class="power-status ready">READY</span></button>
+      </div></div>
+      <div class="action-cluster"><div class="cluster-label">ACTIONS <span>SPACE / SHIFT / C</span></div><div class="action-buttons"><button class="action-btn jump-btn" id="jumpBtn"><span class="action-symbol">↑</span><span>JUMP</span><kbd>SPACE</kbd></button><button class="action-btn run-btn" id="runBtn"><span class="action-symbol">»</span><span>RUN</span><kbd>SHIFT</kbd></button><button class="action-btn crouch-btn" id="crouchBtn"><span class="action-symbol">↓</span><span>CROUCH</span><kbd>C</kbd></button></div></div>
+    </div>
+    <div class="toast" id="toast"><span class="toast-icon">ϟ</span><span id="toastText">Ready when you are.</span></div>
+    <div class="crosshair" id="crosshair"><i></i></div>
+    <div class="start-screen" id="startScreen"><div class="start-panel"><div class="start-logo"><span>ϟ</span></div><p class="eyebrow">STAR CITY / SPEED FORCE SIMULATION</p><h1>THE WORLD<br><em>CAN'T KEEP UP.</em></h1><p class="start-desc">A blank canvas. A little momentum.<br>Let's see how fast you can change things.</p><button class="start-button" id="startButton">ENTER THE LAB <span>→</span></button><div class="start-footer"><span>WASD TO MOVE</span><i></i><span>1—5 FOR POWERS</span><i></i><span>ESC FOR SETTINGS</span></div></div></div>
+    <section class="settings-overlay" id="settingsOverlay" aria-hidden="true"><div class="settings-backdrop" id="settingsCloseBackdrop"></div><div class="settings-panel"><div class="settings-header"><div><span class="eyebrow">PREFERENCES / 01</span><h2>YOUR SETUP.</h2></div><button class="icon-btn close-btn" id="settingsClose" aria-label="Close settings">×</button></div><p class="settings-intro">Tune the lab to your liking. Changes save automatically.</p><div class="setting-row"><div class="setting-icon">文</div><div class="setting-copy"><b>Language</b><small>Choose your interface language</small></div><select id="languageSelect" aria-label="Language"><option value="en">English</option><option value="pt">Português (Brasil)</option><option value="ja">日本語</option></select></div><div class="setting-row"><div class="setting-icon">♫</div><div class="setting-copy"><b>Music</b><small>Ambient training soundtrack</small></div><button class="toggle" id="musicToggle" role="switch" aria-checked="true"><span></span></button></div><div class="setting-row"><div class="setting-icon">▣</div><div class="setting-copy"><b>Orientation</b><small>Arrange your controls</small></div><div class="segmented"><button class="active" data-orientation="landscape">Horizontal</button><button data-orientation="portrait">Vertical</button></div></div><div class="settings-note"><span>✦</span><p><b>Pro tip</b> Use the joystick or WASD to move. Tap a power once to select, then again to unleash it.</p></div><div class="settings-footer"><span>FLASHPOINT <b>0.1.0</b></span><button id="settingsDone">BACK TO TRAINING <span>→</span></button></div></div></section>
+    <div class="mobile-orientation" id="orientationNotice"><span>▣</span><b>ROTATE FOR THE FULL EXPERIENCE</b><small>Landscape mode gives you the whole city.</small></div>
+  </main>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
