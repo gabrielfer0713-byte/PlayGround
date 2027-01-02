@@ -197,6 +197,92 @@ export class AudioEngine {
       n.start();
       this.loops.timeHum = { gain: out, target: 0 };
     }
+    // --- Heat vision: searing high-energy beam loop ---
+    {
+      const out = makeBus(0);
+      const saw = ctx.createOscillator();
+      saw.type = 'sawtooth';
+      saw.frequency.value = 112;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 680;
+      bp.Q.value = 0.9;
+      const g = ctx.createGain();
+      g.gain.value = 0.42;
+      saw.connect(bp).connect(g).connect(out);
+
+      const sq = ctx.createOscillator();
+      sq.type = 'square';
+      sq.frequency.value = 238;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.value = 1900;
+      hp.Q.value = 2.4;
+      const sg = ctx.createGain();
+      sg.gain.value = 0.13;
+      sq.connect(hp).connect(sg).connect(out);
+
+      const n = ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      n.loop = true;
+      const nbp = ctx.createBiquadFilter();
+      nbp.type = 'bandpass';
+      nbp.frequency.value = 2800;
+      nbp.Q.value = 0.8;
+      const ng = ctx.createGain();
+      ng.gain.value = 0.22;
+      n.connect(nbp).connect(ng).connect(out);
+
+      const lfo = ctx.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = 17;
+      const lg = ctx.createGain();
+      lg.gain.value = 18;
+      lfo.connect(lg).connect(saw.frequency);
+
+      saw.start(); sq.start(); n.start(); lfo.start();
+      this.loops.laser = { gain: out, target: 0 };
+    }
+    // --- Freezing breath: icy rushing hiss ---
+    {
+      const out = makeBus(0);
+      const n = ctx.createBufferSource();
+      n.buffer = this.noiseBuffer;
+      n.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1700;
+      bp.Q.value = 0.65;
+      const ng = ctx.createGain();
+      ng.gain.value = 0.55;
+      n.connect(bp).connect(ng).connect(out);
+
+      const n2 = ctx.createBufferSource();
+      n2.buffer = this.noiseBuffer;
+      n2.loop = true;
+      n2.playbackRate.value = 1.37;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 3600;
+      const ng2 = ctx.createGain();
+      ng2.gain.value = 0.26;
+      n2.connect(hp).connect(ng2).connect(out);
+
+      const whistle = ctx.createOscillator();
+      whistle.type = 'triangle';
+      whistle.frequency.value = 2350;
+      const wg = ctx.createGain();
+      wg.gain.value = 0.035;
+      const trem = ctx.createOscillator();
+      trem.frequency.value = 8.5;
+      const tg = ctx.createGain();
+      tg.gain.value = 0.025;
+      trem.connect(tg).connect(wg.gain);
+      whistle.connect(wg).connect(out);
+
+      n.start(); n2.start(); whistle.start(); trem.start();
+      this.loops.freeze = { gain: out, target: 0 };
+    }
   }
 
   _loop(name, active, volume, ramp = 0.08) {
@@ -208,6 +294,8 @@ export class AudioEngine {
   setTornado(active) { this._loop('tornado', active, 0.42, active ? 0.06 : 0.12); }
   setVibration(active) { this._loop('vibration', active, 0.2, 0.035); }
   setTimeHum(active) { this._loop('timeHum', active, 0.4, 0.15); }
+  setLaser(active, mega = false) { this._loop('laser', active, mega ? 0.52 : 0.32, active ? 0.05 : 0.1); }
+  setFreeze(active) { this._loop('freeze', active, 0.34, active ? 0.05 : 0.16); }
 
   setMusic(on, immediate = false) {
     this.musicOn = !!on;
@@ -371,6 +459,72 @@ export class AudioEngine {
   dashBurst() {
     this.noise({ dur: 0.22, gain: 0.12, filter: 'bandpass', freq: 700, endFreq: 3000, Q: 1.1 });
     this.tone({ freq: 240, endFreq: 680, dur: 0.16, type: 'triangle', gain: 0.05 });
+  }
+
+  // ------------------------------------------------------------- Superman SFX
+  laserStart() {
+    this.tone({ freq: 980, endFreq: 260, dur: 0.16, type: 'sawtooth', gain: 0.08 });
+    this.noise({ dur: 0.14, gain: 0.12, filter: 'bandpass', freq: 3200, endFreq: 1700, Q: 1.4 });
+  }
+
+  laserTick() {
+    this.tone({ freq: 1320 + Math.random() * 260, endFreq: 520, dur: 0.05, type: 'square', gain: 0.025 });
+  }
+
+  megaLaserCharge() {
+    this.tone({ freq: 64, endFreq: 520, dur: 0.86, type: 'sawtooth', gain: 0.11 });
+    this.tone({ freq: 128, endFreq: 1040, dur: 0.86, type: 'square', gain: 0.035 });
+    this.noise({ dur: 0.86, gain: 0.12, filter: 'bandpass', freq: 320, endFreq: 4800, Q: 2.6 });
+  }
+
+  megaLaserFire() {
+    this.tone({ freq: 150, endFreq: 42, dur: 0.9, type: 'sawtooth', gain: 0.3 });
+    this.tone({ freq: 70, endFreq: 28, dur: 1.2, type: 'sine', gain: 0.36 });
+    this.noise({ dur: 1.1, gain: 0.3, filter: 'lowpass', freq: 5200, endFreq: 420 });
+    this.noise({ dur: 0.24, gain: 0.2, filter: 'highpass', freq: 2400 });
+  }
+
+  freezeBreath() {
+    this.noise({ dur: 1.15, gain: 0.2, filter: 'bandpass', freq: 3600, endFreq: 900, Q: 0.7 });
+    this.noise({ dur: 0.8, gain: 0.13, filter: 'highpass', freq: 1800, endFreq: 5200 });
+    this.tone({ freq: 1900, endFreq: 620, dur: 0.9, type: 'sine', gain: 0.035 });
+  }
+
+  iceShatter() {
+    for (let i = 0; i < 5; i++) {
+      const f = 1800 + Math.random() * 2600;
+      this.tone({ freq: f, endFreq: f * 0.45, dur: 0.12 + Math.random() * 0.1, type: 'triangle', gain: 0.045, when: i * 0.035 });
+    }
+    this.noise({ dur: 0.26, gain: 0.16, filter: 'highpass', freq: 2600, endFreq: 1200 });
+  }
+
+  superPunchWindup() {
+    this.tone({ freq: 86, endFreq: 240, dur: 0.34, type: 'triangle', gain: 0.13 });
+    this.noise({ dur: 0.34, gain: 0.1, filter: 'bandpass', freq: 420, endFreq: 1800, Q: 1.4 });
+  }
+
+  superPunchHit() {
+    this.tone({ freq: 118, endFreq: 28, dur: 0.48, type: 'sine', gain: 0.42 });
+    this.tone({ freq: 320, endFreq: 26, dur: 0.22, type: 'sawtooth', gain: 0.14 });
+    this.noise({ dur: 0.42, gain: 0.34, filter: 'lowpass', freq: 3800, endFreq: 180 });
+    this.noise({ dur: 0.2, gain: 0.18, filter: 'bandpass', freq: 2200, endFreq: 700 });
+  }
+
+  flightOn() {
+    this.tone({ freq: 180, endFreq: 760, dur: 0.34, type: 'triangle', gain: 0.13 });
+    this.tone({ freq: 360, endFreq: 1520, dur: 0.3, type: 'sine', gain: 0.06, when: 0.03 });
+    this.noise({ dur: 0.32, gain: 0.14, filter: 'bandpass', freq: 900, endFreq: 3800, Q: 0.8 });
+  }
+
+  flightOff() {
+    this.tone({ freq: 420, endFreq: 120, dur: 0.22, type: 'triangle', gain: 0.08 });
+    this.noise({ dur: 0.18, gain: 0.08, filter: 'bandpass', freq: 1600, endFreq: 500 });
+  }
+
+  characterSwitch() {
+    this.tone({ freq: 420, endFreq: 860, dur: 0.14, type: 'triangle', gain: 0.085 });
+    this.tone({ freq: 630, endFreq: 1260, dur: 0.18, type: 'sine', gain: 0.07, when: 0.06 });
+    this.noise({ dur: 0.22, gain: 0.07, filter: 'bandpass', freq: 1200, endFreq: 4200, Q: 1.1 });
   }
 
   // -------------------------------------------------------------------- music

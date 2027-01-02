@@ -51,7 +51,9 @@ try {
     canvasEl: canvas,
     callbacks: {
       onPower: (id) => game.handlePower(id),
-      onEscape: () => ui.togglePause(),
+      onJumpHeld: (held) => game.setJumpHeld(held),
+      onEscape: () => ui.handleEscape(),
+      onCharacterMenu: () => ui.toggleCharacterMenu(),
       onCameraDrag: (dx, dy) => stage.dragCamera(dx, dy),
       onCameraZoom: (dir) => stage.zoomCamera(dir),
     },
@@ -80,6 +82,7 @@ try {
   let last = performance.now();
   let freezeBlend = 0;
   let frames = 0;
+  let pauseRendered = false;
 
   const frame = (now) => {
     requestAnimationFrame(frame);
@@ -88,7 +91,10 @@ try {
     // Clamp long frames (tab switches, GC pauses) so physics stays stable.
     const dt = Math.min(0.05, Math.max(0, rawDt));
 
-    if (!game.paused) game.update(dt);
+    if (!game.paused) {
+      game.update(dt);
+      pauseRendered = false;
+    }
     ui.update();
 
     // Time Stop grade: snaps in quickly, then slowly thaws after release.
@@ -97,7 +103,12 @@ try {
     freezeBlend += (target - freezeBlend) * (1 - Math.exp(-rate * Math.max(dt, 0.001)));
     if (Math.abs(target - freezeBlend) < 0.0015) freezeBlend = target;
 
-    stage.render(dt, freezeBlend);
+    // While a menu pauses play the 3D canvas is a static backdrop: draw it once
+    // on pause entry, then leave the GPU free for the DOM overlay.
+    if (!game.paused || !pauseRendered) {
+      stage.render(dt, freezeBlend);
+      if (game.paused) pauseRendered = true;
+    }
 
     frames += 1;
     // Wait until two frames have been drawn so the first visible frame is real.

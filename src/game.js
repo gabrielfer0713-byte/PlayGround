@@ -5,6 +5,7 @@ import { Player } from './player.js';
 import { Dummy } from './dummy.js';
 import { LightningProjectile } from './projectiles.js';
 import { t } from './i18n.js';
+import { DEFAULT_CHARACTER, POWER_IDS, getCharacter } from './characters.js';
 
 /**
  * game.js — Game orchestration for Volt Phantom.
@@ -67,7 +68,8 @@ export class Game {
     // Scene lights need to see layer 1 too (hero is rendered on layer 1 in freeze).
     this.scene.traverse((o) => { if (o.isLight) o.layers.enable(1); });
 
-    this.player = new Player(this);
+    this.characterId = DEFAULT_CHARACTER;
+    this.player = new Player(this, this.characterId);
     this.dummies = DUMMY_SPAWNS.map((spawn, index) => new Dummy({
       scene: this.scene, spawn, index, game: this,
     }));
@@ -112,6 +114,90 @@ export class Game {
       this.input.setEnabled(!paused);
       this.input.reset();
     }
+  }
+
+  // ============================================================ character
+  /** Set whether the jump control is currently held (used for Superman flight thrust). */
+  setJumpHeld(held) {
+    if (this.player) this.player.jumpHeld = !!held && !this.paused;
+  }
+
+  /** Silently clear Time Stop without releasing held damage (used on hero swap/reset). */
+  _clearTimeStopSilent() {
+    const ts = this.timeStop;
+    if (!ts.active) return;
+    ts.active = false;
+    ts.timeLeft = 0;
+    ts.held.clear();
+    ts.retained = 0;
+    ts.totalHits = 0;
+    document.body.classList.remove('time-frozen');
+    this.audio.setTimeHum(false);
+    this.audio.setTimeStopDuck(false);
+  }
+
+  /**
+   * Swap the live hero. Flash stays the default; Superman is selectable and
+   * locked roster entries are rejected with localized feedback.
+   */
+  setCharacter(id) {
+    const next = getCharacter(id);
+    if (!next || next.locked) {
+      this.ui?.toast(t('char.locked.deny'), 'toast--info');
+      this.audio.ui();
+      return false;
+    }
+    if (next.id === this.player.characterId) {
+      this.ui?.onCharacterChanged?.();
+      return false;
+    }
+
+    // Clear transient arena state tied to the previous hero.
+    this._clearTimeStopSilent();
+    for (const proj of this.projectiles) {
+      this.scene.remove(proj.visual.group);
+      proj.visual.dispose();
+      proj.alive = false;
+    }
+    this.projectiles.length = 0;
+    this._denyGate.clear();
+
+    if (!this.player.setCharacter(next.id)) return false;
+    this.characterId = next.id;
+
+    // Hero-swap flourish at the player's current position.
+    const p = this.player.pos;
+    const accent = next.accentRgb || '255, 210, 63';
+    const accentHex = parseInt(String(next.accentRgb || '255,210,63').split(',').map((v) => Number(v.trim()).toString(16).padStart(2, '0')).join(''), 16);
+    const color = Number.isFinite(accentHex) ? accentHex : 0xffd23f;
+    this.effects.spawnShockwave({
+      position: new THREE.Vector3(p.x, 0.07, p.z), radius: 4.6, duration: 0.5,
+      color, color2: 0xffffff, clock: 'player', thickness: 0.2, glow: true, rings: 2,
+    });
+    this.effects.spawnBurst({
+      position: new THREE.Vector3(p.x, 1.1 + this.player.y, p.z), count: 34,
+      colors: [color, 0xffffff, 0xffd23f], speed: 8.5, spread: 3.2,
+      life: 0.6, size: 0.22, gravity: -3, clock: 'player', upBias: 0.7,
+    });
+    this.effects.spawnPointLight({
+      position: new THREE.Vector3(p.x, 1.6 + this.player.y, p.z), color,
+      intensity: 30, distance: 16, duration: 0.45, clock: 'player',
+    });
+    this.effects.spawnGhost({
+      source: this.player.rig, filter: this.player.ghostCoreFilter, color,
+      duration: 0.38, opacity: 0.5, clock: 'player', expand: 1.08,
+    });
+
+    this.audio.characterSwitch();
+    this.ui?.onCharacterChanged?.();
+    this.ui?.toast(`${t('toast.character')} · ${t(next.nameKey)}`, 'toast--hero');
+    this.shake(0.16);
+    return true;
+  }
+
+  /** Re-apply the selected hero's localized HUD/UI after a locale change. */
+  refreshCharacterUI() {
+    this.ui?.onCharacterChanged?.();
   }
 
   // ================================================================ main loop
@@ -786,6 +872,102 @@ export class Game {
 
   onPlayerActionEnd() { /* action finish hook — cooldown HUD reads player state */ }
 
+  // ============================================================ Superman events
+  onDummyFrozen(dummy) {
+    if (!dummy) return;
+    const p = new THREE.Vector3(dummy.pos.x, 0.25, dummy.pos.z);
+    this.effects.spawnBurst({
+      position: new THREE.Vector3(dummy.pos.x, 0.9, dummy.pos.z), count: 16,
+      colors: [0xbfeeff, 0xffffff, 0x6fcfff], speed: 4.4, spread: 2.4,
+      life: 0.5, size: 0.2, gravity: -2, clock: 'world', upBias: 0.4,
+    });
+    this.effects.spawnShockwave({
+      position: p, radius: 1.8, duration: 0.38, color: 0x9fe6ff, color2: 0xffffff,
+      clock: 'world', thickness: 0.14, glow: false, rings: 1,
+    });
+    const head = dummy.getTargetPoint(new THREE.Vector3());
+    head.y += 0.85;
+    this.spawnFloatAt(head, t('float.frozen'), 'float--ice', '');
+  }
+
+  onFreezeBreathLanded(player) {
+    this.ui?.toast(t('toast.frozen'), 'toast--ice');
+    this.shake(0.14);
+  }
+
+  onDummyThaw(dummy) {
+    if (!dummy) return;
+    const center = new THREE.Vector3(dummy.pos.x, 1.05, dummy.pos.z);
+    this.effects.spawnHitSpark({
+      position: center, color: 0xbfeeff, color2: 0xffffff, count: 12, power: 0.6,
+      clock: 'world', light: false, ring: true,
+    });
+    this.effects.spawnBurst({
+      position: center, count: 18, colors: [0xd6f6ff, 0x9fe2ff, 0xffffff],
+      speed: 6.2, spread: 3.0, life: 0.48, size: 0.17, gravity: -11,
+      clock: 'world', upBias: 0.5,
+    });
+    this.audio.iceShatter();
+  }
+
+  onSuperPunchStart(player) {
+    const fx = Math.sin(player.heading);
+    const fz = Math.cos(player.heading);
+    this.effects.spawnShockwave({
+      position: new THREE.Vector3(player.pos.x, 0.07, player.pos.z), radius: 2.6, duration: 0.34,
+      color: 0xffc24d, color2: 0x8fc9ff, clock: 'player', thickness: 0.16, glow: true, rings: 1,
+    });
+    this.effects.spawnBurst({
+      position: new THREE.Vector3(player.pos.x, 0.4 + player.y, player.pos.z), count: 14,
+      colors: [0xffd27a, 0xbfe0ff, 0xffffff], speed: 5.5, spread: 2.2,
+      life: 0.36, size: 0.18, gravity: -4, clock: 'player',
+      direction: new THREE.Vector3(-fx, 0.2, -fz),
+    });
+  }
+
+  onSuperPunchImpact(player, hitAny) {
+    this.ui?.toast(t('toast.superPunch'), 'toast--impact');
+    if (hitAny) this.ui?.flashScreen();
+  }
+
+  onMegaLaserChargeStart(player) {
+    this.ui?.toast(t('toast.megaCharge'), 'toast--hero');
+    const mouth = new THREE.Vector3(player.pos.x, 1.5 + player.y, player.pos.z);
+    this.effects.spawnShockwave({
+      position: new THREE.Vector3(player.pos.x, 0.07, player.pos.z), radius: 3.4, duration: 0.55,
+      color: 0xff4a38, color2: 0xffe2a0, clock: 'player', thickness: 0.16, glow: true, rings: 1,
+    });
+    this.effects.spawnPointLight({
+      position: mouth, color: 0xff5238, intensity: 28, distance: 14, duration: 0.8, clock: 'player',
+    });
+  }
+
+  onMegaLaserFireStart(player) {
+    this.ui?.toast(t('toast.megaFire'), 'toast--impact');
+    this.ui?.flashScreen();
+    this.shake(0.4);
+  }
+
+  onFlightStart(player) {
+    this.audio.flightOn();
+    this.ui?.toast(t('toast.flightOn'), 'toast--hero');
+    this.effects.spawnShockwave({
+      position: new THREE.Vector3(player.pos.x, 0.07, player.pos.z), radius: 2.8, duration: 0.42,
+      color: 0x8fc9ff, color2: 0xffd27a, clock: 'player', thickness: 0.18, glow: true, rings: 2,
+    });
+    this.effects.spawnBurst({
+      position: new THREE.Vector3(player.pos.x, 0.5 + player.y, player.pos.z), count: 20,
+      colors: [0xbfe0ff, 0xffffff, 0xffd27a], speed: 7.5, spread: 2.8,
+      life: 0.5, size: 0.2, gravity: 3, clock: 'player', upBias: -0.4,
+    });
+    this.shake(0.12);
+  }
+
+  onFlightEnd(player) {
+    this.audio.flightOff();
+    this.ui?.toast(t('toast.flightOff'), 'toast--info');
+  }
+
   // ==================================================================== helpers
   _fxClock() {
     return this.timeStop.active ? 'player' : 'world';
@@ -809,13 +991,22 @@ export class Game {
   /** Snapshot consumed by the HUD for a single power button. */
   getPowerState(id) {
     const p = this.player;
+    const hero = getCharacter(p.characterId);
+    const meta = hero.powers?.[id];
     const cd = p.cooldowns[id] ?? 0;
-    const cooldownTotal = POWER_COOLDOWNS[id] ?? 1;
+    const cooldownTotal = meta?.cooldown ?? POWER_COOLDOWNS[id] ?? 1;
     let active = false;
     let activeLeft = 0;
     let activeTotal = 0;
 
-    if (id === 'p4') {
+    if (p.characterId === 'superman') {
+      const actionFor = { p1: 'smPunch', p2: 'smLasers', p3: 'smBreath', p4: 'smSuperPunch', ult: 'smMegaLaser' }[id];
+      if (actionFor && p.action === actionFor) {
+        active = true;
+        activeLeft = Math.max(0, p.actionDur - p.actionT);
+        activeTotal = meta?.duration ?? POWER_ACTION_DURATIONS[id] ?? 1;
+      }
+    } else if (id === 'p4') {
       active = p.vibration.active;
       activeLeft = Math.max(0, p.vibration.timeLeft);
       activeTotal = p.vibration.duration;
@@ -826,15 +1017,33 @@ export class Game {
     } else if (p.action === `attack${id === 'p1' ? '1' : id === 'p2' ? '2' : '3'}`) {
       active = true;
       activeLeft = Math.max(0, p.actionDur - p.actionT);
-      activeTotal = POWER_ACTION_DURATIONS[id] ?? 1;
+      activeTotal = meta?.duration ?? POWER_ACTION_DURATIONS[id] ?? 1;
     }
 
     return { active, activeLeft, activeTotal, cooldown: cd, cooldownTotal };
   }
 
+  /** Summary of all frozen droids for the freeze status pill. */
+  getFreezeState() {
+    let count = 0;
+    let timeLeft = 0;
+    let total = 7;
+    for (const dummy of this.dummies) {
+      if (!dummy.isFrozen()) continue;
+      count += 1;
+      if (dummy.freezeClock > timeLeft) timeLeft = dummy.freezeClock;
+      if (dummy.freezeDuration > total) total = dummy.freezeDuration;
+    }
+    return { count, timeLeft, total };
+  }
+
   /** Localized display name of a power (used by error toasts / accessibility). */
   powerName(id) {
-    const key = id === 'ult' ? 'ultimate.name' : id === 'jump' ? 'jump.name' : `power.${id.slice(1)}.name`;
+    const hero = getCharacter(this.player.characterId);
+    if (id === 'jump') return t(hero.jump?.nameKey ?? 'jump.name');
+    const meta = hero.powers?.[id];
+    if (meta?.nameKey) return t(meta.nameKey);
+    const key = id === 'ult' ? 'ultimate.name' : `power.${id.slice(1)}.name`;
     return t(key);
   }
 

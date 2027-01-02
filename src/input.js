@@ -51,6 +51,7 @@ export class InputController {
     this.analog.pointerId = null;
     this.joystickEl.classList.remove('active');
     this.knobEl.style.transform = 'translate3d(0,0,0)';
+    this.callbacks.onJumpHeld?.(false);
   }
 
   // ---------------------------------------------------------------- keyboard
@@ -60,22 +61,30 @@ export class InputController {
         this.callbacks.onEscape?.();
         return;
       }
+      if (e.code === 'KeyC' && !e.repeat) {
+        // Character wheel can also be toggled from the keyboard.
+        this.callbacks.onCharacterMenu?.();
+        return;
+      }
       if (!this.enabled) return;
       if (e.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
       const power = POWER_KEYS[e.code];
       if (power) {
-        if (!e.repeat) this.callbacks.onPower?.(power);
+        if (!e.repeat) {
+          this.callbacks.onPower?.(power);
+          if (power === 'jump') this.callbacks.onJumpHeld?.(true);
+        }
         // Power keys must not become "held" movement keys.
         this.keys.add(e.code);
         return;
       }
-      if (power) return;
       this.keys.add(e.code);
     });
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      if (e.code === 'Space') this.callbacks.onJumpHeld?.(false);
     });
 
     window.addEventListener('blur', () => {
@@ -84,6 +93,7 @@ export class InputController {
       this._setAnalog(0, 0);
       this.joystickEl.classList.remove('active');
       this.knobEl.style.transform = 'translate3d(0,0,0)';
+      this.callbacks.onJumpHeld?.(false);
     });
   }
 

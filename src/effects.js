@@ -643,6 +643,242 @@ export class Effects {
     });
   }
 
+  // ---------------------------------------------------------- Superman VFX
+  /**
+   * Energy beam with a bright core, additive halo, outer glow, muzzle/tip
+   * glows and a point light. `setPoints(from, to, power)` may be called every
+   * frame to reconnect the beam to moving anchors. Call `close()` when done.
+   */
+  spawnBeam({
+    color = 0xff3b2e, color2 = 0xfff2c8, coreRadius = 0.085, haloRadius = 0.24,
+    outerRadius = 0.46, clock = 'player', maxLight = 18, spriteScale = 1,
+  } = {}) {
+    const group = new THREE.Group();
+    group.name = 'EnergyBeam';
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
+    const mkMat = (c, op) => new THREE.MeshBasicMaterial({
+      color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending,
+      depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false,
+    });
+    const coreMat = mkMat(color2, 0.95);
+    const haloMat = mkMat(color, 0.58);
+    const outerMat = mkMat(color, 0.2);
+    const core = new THREE.Mesh(geo, coreMat);
+    const halo = new THREE.Mesh(geo, haloMat);
+    const outer = new THREE.Mesh(geo, outerMat);
+    core.frustumCulled = halo.frustumCulled = outer.frustumCulled = false;
+    core.renderOrder = 6; halo.renderOrder = 5; outer.renderOrder = 4;
+    const muzzle = this.glowSprite(color, 0.85, 1.4 * spriteScale);
+    const tip = this.glowSprite(color2, 0.95, 1.6 * spriteScale);
+    const light = new THREE.PointLight(color, 0, 16, 2);
+    group.add(outer, halo, core, muzzle, tip, light);
+    if (clock === 'player') group.traverse((o) => o.layers.set(1));
+    this.scene.add(group);
+
+    const up = new THREE.Vector3(0, 1, 0);
+    const dirV = new THREE.Vector3();
+    const mid = new THREE.Vector3();
+    const handle = {
+      group, core, halo, outer, muzzle, tip, light, closed: false,
+      setPoints(from, to, power = 1) {
+        if (this.closed) return;
+        dirV.subVectors(to, from);
+        const len = Math.max(0.02, dirV.length());
+        dirV.multiplyScalar(1 / len);
+        mid.copy(from).addScaledVector(dirV, len * 0.5);
+        const p = Math.max(0.02, power);
+        group.quaternion.setFromUnitVectors(up, dirV);
+        group.position.copy(from);
+        // Children are positioned along local +Y from the group origin.
+        core.position.set(0, len * 0.5, 0);
+        halo.position.set(0, len * 0.5, 0);
+        outer.position.set(0, len * 0.5, 0);
+        core.scale.set(coreRadius * p, len, coreRadius * p);
+        halo.scale.set(haloRadius * p, len, haloRadius * p);
+        outer.scale.set(outerRadius * p, len, outerRadius * p);
+        muzzle.position.set(0, 0, 0);
+        muzzle.scale.setScalar((1.1 + p * 0.5) * spriteScale);
+        tip.position.set(0, len, 0);
+        tip.scale.setScalar((1.25 + p * 0.6) * spriteScale);
+        coreMat.opacity = Math.min(1, 0.55 + 0.45 * p);
+        haloMat.opacity = Math.min(1, 0.32 + 0.4 * p);
+        outerMat.opacity = Math.min(1, 0.1 + 0.22 * p);
+        light.position.set(0, len * 0.55, 0);
+        light.intensity = maxLight * p;
+        group.visible = true;
+      },
+      setVisible(v) { group.visible = v; },
+      close() {
+        if (this.closed) return;
+        this.closed = true;
+        this.scene?.remove?.(group);
+        group.removeFromParent();
+        geo.dispose();
+        coreMat.dispose(); haloMat.dispose(); outerMat.dispose();
+        muzzle.material.dispose(); tip.material.dispose();
+      },
+    };
+    // Store scene locally for close (handle is exposed to callers).
+    handle.scene = this.scene;
+    handle.close = handle.close.bind(handle);
+    return handle;
+  }
+
+  /**
+   * Freezing breath cone that follows an origin/direction provider. The cone
+   * lives on the player clock and self-fades when `close()` is called.
+   */
+  spawnFreezeBreath({
+    getOrigin, getDir, range = 11.5, halfAngle = 0.5, duration = 1.35,
+    color = 0x9eeeff, color2 = 0xffffff,
+  } = {}) {
+    const group = new THREE.Group();
+    group.name = 'FreezeBreathCone';
+    const radius = Math.tan(halfAngle) * range;
+    const coneGeo = new THREE.ConeGeometry(radius, range, 26, 12, true);
+    coneGeo.translate(0, -range / 2, 0);
+    coneGeo.rotateX(-Math.PI / 2);
+
+    const uniforms = {
+      uTime: { value: 0 },
+      uOpacity: { value: 0 },
+      uRange: { value: range },
+      uColorA: { value: new THREE.Color(color) },
+      uColorB: { value: new THREE.Color(color2) },
+    };
+    const coneMat = new THREE.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+      vertexShader: /* glsl */`
+        varying vec3 vLocal;
+        void main() {
+          vLocal = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uTime;
+        uniform float uOpacity;
+        uniform float uRange;
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        varying vec3 vLocal;
+        void main() {
+          float zN = clamp(vLocal.z / uRange, 0.0, 1.0);
+          float ang = atan(vLocal.y, vLocal.x);
+          float streakA = 0.5 + 0.5 * sin(zN * 36.0 - uTime * 22.0 + ang * 3.0);
+          float streakB = 0.5 + 0.5 * sin(zN * 17.0 - uTime * 13.0 - ang * 5.0 + 1.7);
+          float streaks = pow(streakA * streakB, 1.5);
+          float inFade = smoothstep(0.0, 0.12, zN);
+          float outFade = 1.0 - smoothstep(0.72, 1.0, zN);
+          float alpha = uOpacity * inFade * outFade * (0.16 + 0.58 * streaks);
+          vec3 col = mix(uColorA, uColorB, clamp(zN * 0.55 + streaks * 0.45, 0.0, 1.0));
+          gl_FragColor = vec4(col * (0.9 + streaks * 0.9), alpha * 0.62);
+        }
+      `,
+    });
+    const outerCone = new THREE.Mesh(coneGeo, coneMat);
+    const innerCone = new THREE.Mesh(coneGeo, coneMat.clone());
+    innerCone.material.uniforms = uniforms;
+    innerCone.scale.set(0.52, 0.52, 0.94);
+    outerCone.frustumCulled = innerCone.frustumCulled = false;
+    outerCone.renderOrder = 3; innerCone.renderOrder = 4;
+    group.add(outerCone, innerCone);
+
+    // Swirling frost motes inside the cone.
+    const N = 120;
+    const pPositions = new Float32Array(N * 3);
+    const pColors = new Float32Array(N * 3);
+    const pData = [];
+    const cA = new THREE.Color(color);
+    const cB = new THREE.Color(color2);
+    const tmpC = new THREE.Color();
+    const tanA = Math.tan(halfAngle);
+    for (let i = 0; i < N; i++) {
+      pData.push({
+        t: Math.random(), speed: 0.75 + Math.random() * 1.15,
+        angle: Math.random() * Math.PI * 2,
+        radial: Math.pow(Math.random(), 0.65) * 0.92,
+        spin: (Math.random() - 0.5) * 1.4,
+      });
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+    pGeo.setAttribute('color', new THREE.BufferAttribute(pColors, 3));
+    const pMat = new THREE.PointsMaterial({
+      size: 0.24, map: this.glowTex, transparent: true, opacity: 0,
+      vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false,
+      sizeAttenuation: true, toneMapped: false, fog: false,
+    });
+    const points = new THREE.Points(pGeo, pMat);
+    points.frustumCulled = false;
+    group.add(points);
+
+    const light = new THREE.PointLight(color, 0, 12, 2);
+    group.add(light);
+    group.traverse((o) => o.layers.set(1));
+
+    const handle = {
+      group, closing: false, opacity: 0, targetOpacity: 1, closed: false,
+      close() { this.closing = true; this.targetOpacity = 0; },
+    };
+
+    const origin = new THREE.Vector3();
+    const dir = new THREE.Vector3();
+    const zAxis = new THREE.Vector3(0, 0, 1);
+
+    handle.effect = this.addEffect({
+      object: group, clock: 'player', autoAdd: true,
+      update: (step, age) => {
+        if (handle.closed) return false;
+        handle.opacity += (handle.targetOpacity - handle.opacity) * Math.min(1, step * 11);
+        if (handle.closing && handle.opacity < 0.025) return false;
+        if (!handle.closing && age > duration) handle.close();
+        const op = handle.opacity;
+        uniforms.uTime.value += step;
+        uniforms.uOpacity.value = op;
+        pMat.opacity = op * 0.9;
+        light.intensity = op * 8;
+        if (typeof getOrigin === 'function') {
+          getOrigin(origin);
+          group.position.copy(origin);
+        }
+        if (typeof getDir === 'function') {
+          getDir(dir);
+          if (dir.lengthSq() > 1e-5) {
+            dir.normalize();
+            group.quaternion.setFromUnitVectors(zAxis, dir);
+          }
+        }
+        for (let i = 0; i < N; i++) {
+          const d = pData[i];
+          const frac = (d.t + age * (0.42 + d.speed * 0.5)) % 1;
+          const r = frac * range * tanA * d.radial;
+          const ang = d.angle + age * d.spin * (0.4 + frac);
+          pPositions[i * 3] = Math.cos(ang) * r;
+          pPositions[i * 3 + 1] = Math.sin(ang) * r;
+          pPositions[i * 3 + 2] = frac * range;
+          tmpC.copy(cA).lerp(cB, Math.min(1, frac * 1.2 + Math.random() * 0.05));
+          pColors[i * 3] = tmpC.r; pColors[i * 3 + 1] = tmpC.g; pColors[i * 3 + 2] = tmpC.b;
+        }
+        pGeo.attributes.position.needsUpdate = true;
+        pGeo.attributes.color.needsUpdate = true;
+        return true;
+      },
+      dispose: () => {
+        handle.closed = true;
+        coneGeo.dispose(); coneMat.dispose(); innerCone.material.dispose();
+        pGeo.dispose(); pMat.dispose();
+        group.removeFromParent();
+      },
+    });
+    return handle;
+  }
+
   /** Builds a jagged lightning-bolt line geometry between two points (used for projectiles). */
   makeBoltGeometry(length, radius = 0.16, segments = 8) {
     const pts = [];

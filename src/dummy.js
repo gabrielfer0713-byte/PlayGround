@@ -135,6 +135,52 @@ function buildDummyMesh() {
   };
 }
 
+function buildIceShell() {
+  const group = new THREE.Group();
+  group.name = 'FreezeShell';
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xa9e8ff, roughness: 0.1, metalness: 0.16, flatShading: true,
+    transparent: true, opacity: 0.56, emissive: 0x3b9fe0, emissiveIntensity: 0.6,
+    depthWrite: false, side: THREE.DoubleSide,
+  });
+  const add = (geo, pos, rot = [0, 0, 0], scale = [1, 1, 1]) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(...pos);
+    m.rotation.set(...rot);
+    m.scale.set(...scale);
+    m.castShadow = false;
+    m.receiveShadow = false;
+    m.renderOrder = 3;
+    group.add(m);
+    return m;
+  };
+  // Central faceted slab encasing torso and legs.
+  add(new THREE.IcosahedronGeometry(0.72, 0), [0, 0.08, 0], [0.12, 0.3, 0.05], [0.66, 1.28, 0.58]);
+  add(new THREE.IcosahedronGeometry(0.64, 0), [0, 0.66, 0], [0.2, 0.5, -0.1], [0.62, 0.86, 0.62]);
+  add(new THREE.IcosahedronGeometry(0.46, 0), [0, 1.16, 0], [0.1, 0.9, 0.15], [0.7, 0.72, 0.62]);
+  // Jagged outward spikes around the body.
+  const spikeGeo = new THREE.ConeGeometry(0.17, 1.05, 5);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + (i % 2) * 0.28;
+    const r = 0.5 + (i % 3) * 0.06;
+    const h = -0.38 + (i % 4) * 0.38;
+    const lean = 0.72 + (i % 2) * 0.2;
+    add(spikeGeo, [Math.cos(a) * r, h, Math.sin(a) * r], [Math.sin(a) * lean, 0, -Math.cos(a) * lean], [1, 0.78 + (i % 3) * 0.18, 1]);
+  }
+  // Ground frost ring.
+  const ringGeo = new THREE.RingGeometry(0.62, 1.12, 24);
+  ringGeo.rotateX(-Math.PI / 2);
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xbff3ff, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending,
+    depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+  });
+  const ring = new THREE.Mesh(ringGeo, ringMat);
+  ring.position.y = 0.08;
+  ring.visible = false;
+  group.visible = false;
+  return { group, ring, mat, ringMat };
+}
+
 export class Dummy {
   /**
    * @param {object} opts
@@ -160,7 +206,21 @@ export class Dummy {
     this.mats = built.mats;
     this.flashMats = built.flashMats;
     this.root.add(this.pivot);
+    const iceBuilt = buildIceShell();
+    this.ice = iceBuilt.group;
+    this.ice.position.y = 1.02;
+    this.iceRing = iceBuilt.ring;
+    this.iceMat = iceBuilt.mat;
+    this.iceRingMat = iceBuilt.ringMat;
+    this.root.add(this.ice);
+    this.root.add(this.iceRing);
     scene.add(this.root);
+
+    // Freezing Breath state: freezeClock counts down on the world clock.
+    this.freezeClock = 0;
+    this.freezeDuration = 0;
+    this.freezePop = 0;
+    this.freezeYaw = 0;
 
     this.pos = spawn.clone(); // ground-plane position (y unused)
     this.airY = 0;
@@ -194,6 +254,57 @@ export class Dummy {
     return this.state === 'idle' && this.hp > 0;
   }
 
+  isFrozen() { return this.freezeClock > 0; }
+
+  /** Encases an idle droid in ice. Returns true if this was a fresh freeze. */
+  applyFreeze(duration = 7.0) {
+    if (!this.isTargetable()) return false;
+    const fresh = this.freezeClock <= 0;
+    this.freezeClock = Math.max(this.freezeClock, duration);
+    this.freezeDuration = Math.max(this.freezeDuration, duration);
+    if (fresh) {
+      this.freezePop = 1;
+      this.ice.visible = true;
+      this.iceRing.visible = true;
+      this.ice.scale.setScalar(1.22);
+      this.springVX *= 0.2;
+      this.springVZ *= 0.2;
+    }
+    return fresh;
+  }
+
+  _hideIce() {
+    this.freezeClock = 0;
+    this.freezeDuration = 0;
+    this.freezePop = 0;
+    if (this.ice) this.ice.visible = false;
+    if (this.iceRing) this.iceRing.visible = false;
+  }
+
+  /** Cleanly shatters the ice, optionally notifying the game for VFX. */
+  clearFreeze(notify = true) {
+    const wasFrozen = this.freezeClock > 0 || (this.ice && this.ice.visible);
+    this._hideIce();
+    if (wasFrozen && notify) this.game?.onDummyThaw?.(this);
+  }
+
+  _updateIce(dt, time) {
+    if (!this.ice || !this.ice.visible) return;
+    if (this.freezePop > 0) {
+      this.freezePop = Math.max(0, this.freezePop - dt * 4.2);
+      const s = 1 + this.freezePop * 0.22;
+      this.ice.scale.setScalar(s);
+    } else {
+      this.ice.scale.setScalar(1);
+    }
+    this.iceMat.opacity = 0.5 + 0.07 * Math.sin(time * 5.2);
+    this.iceMat.emissiveIntensity = 0.52 + 0.16 * Math.sin(time * 4.1 + 0.8);
+    this.iceRingMat.opacity = 0.48 + 0.14 * Math.sin(time * 3.4);
+    this.iceRing.rotation.y += dt * 0.55;
+    const ringS = 1 + 0.06 * Math.sin(time * 4.6);
+    this.iceRing.scale.setScalar(ringS);
+  }
+
   /** World-space aim point around chest height. */
   getTargetPoint(out = new THREE.Vector3()) {
     return out.set(this.pos.x, this.airY + 1.38, this.pos.z);
@@ -218,6 +329,20 @@ export class Dummy {
     const lx = dir.x * c - dir.z * s;
     const lz = dir.x * s + dir.z * c;
     const impulse = (opts.stagger ?? (1.35 + Math.min(4.8, amount * 0.045)));
+
+    // Frozen droids are locked in ice: they still take damage and crack, but
+    // cannot be launched until the ice thaws or the hit KOs them.
+    if (this.freezeClock > 0) {
+      if (this.hp <= 0) {
+        this.clearFreeze(false);
+      } else {
+        this.springVX += -lz * impulse * 0.22;
+        this.springVZ += lx * impulse * 0.22;
+        this.freezePop = Math.max(this.freezePop, 0.35);
+        return { accepted: true, launched: false, killed: false, frozen: true };
+      }
+    }
+
     this.springVX += -lz * impulse;
     this.springVZ += lx * impulse;
 
@@ -235,6 +360,7 @@ export class Dummy {
 
   launch(dir, force = 9, upward = 8, ko = false) {
     if (this.state !== 'idle') return;
+    this._hideIce();
     this.pivot.quaternion.setFromEuler(this._tmpE.set(this.springX, 0, this.springZ));
     this.state = 'knockback';
     this.airY = Math.max(this.airY, 0.03);
@@ -253,7 +379,7 @@ export class Dummy {
 
   /** Vacuum Tornado suction (idle targets only). */
   pullToward(point, strength, dt) {
-    if (this.state !== 'idle') return;
+    if (this.state !== 'idle' || this.freezeClock > 0) return;
     const dx = point.x - this.pos.x;
     const dz = point.z - this.pos.z;
     const d = Math.hypot(dx, dz);
@@ -327,6 +453,10 @@ export class Dummy {
     this.hitFlash = 0;
     this.springX = this.springZ = this.springVX = this.springVZ = 0;
     this.knockout = false;
+    this.freezeClock = 0;
+    this.freezeDuration = 0;
+    this.freezePop = 0;
+    this._hideIce();
     this.pivot.quaternion.identity();
     this.pivot.scale.setScalar(1);
     this.root.rotation.y = this.heading;
@@ -351,6 +481,16 @@ export class Dummy {
     }
 
     if (this.state === 'idle') {
+      // Frozen targets stay locked in place and count down the 7s freeze.
+      if (this.freezeClock > 0) {
+        this.freezeClock = Math.max(0, this.freezeClock - dt);
+        this._updateIce(dt, time);
+        this.root.position.set(this.pos.x, 0, this.pos.z);
+        this.airY = 0;
+        if (this.freezeClock <= 0) this.clearFreeze(true);
+        return;
+      }
+
       // Face the speedster slowly.
       const targetYaw = Math.atan2(playerPos.x - this.pos.x, playerPos.z - this.pos.z);
       let diff = targetYaw - this.heading;

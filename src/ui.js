@@ -1,4 +1,5 @@
 import { LOCALES, DEFAULT_LOCALE, setLocale, applyTranslations, t, getLocale } from './i18n.js';
+import { CHARACTER_LIST, getCharacter, POWER_IDS, POWER_KEY_HINTS } from './characters.js';
 
 /**
  * ui.js — HUD, pause/settings menu, localization, orientation layouts,
@@ -80,6 +81,28 @@ export class UI {
       this.powerBtns.set(btn.dataset.power, btn);
     });
 
+    // ----- character roster / status pills
+    this.charTrigger = $('character-open');
+    this.charTriggerFace = $('character-trigger-face');
+    this.charTriggerName = $('character-trigger-name');
+    this.charWheel = $('char-wheel');
+    this.charWheelDial = $('char-wheel-dial');
+    this.charWheelCenter = $('char-wheel-center');
+    this.charWheelDetail = $('char-wheel-detail');
+    this.charWheelClose = $('char-wheel-close');
+    this.charWheelDone = $('char-wheel-done');
+    this.freezePill = $('freeze-pill');
+    this.freezeLeftEl = $('freeze-left');
+    this.freezeProgress = $('freeze-progress');
+    this.flightPill = $('flight-pill');
+    this.flightAltEl = $('flight-alt');
+    this.flightProgress = $('flight-progress');
+    this.hintDesktop = document.querySelector('.hint-desktop');
+    this.hintTouch = document.querySelector('.hint-touch');
+    this.charBalls = new Map();
+    this.charWheelOpen = false;
+    this._detailCharId = null;
+
     // ----- update caches
     this._textCache = new Map();
     this._styleCache = new WeakMap();
@@ -95,7 +118,9 @@ export class UI {
 
     // ----- events
     this._bindEvents();
+    this._buildCharacterWheel();
     this.applyOrientation();
+    this.onCharacterChanged();
   }
 
   // ============================================================ localization
@@ -123,6 +148,7 @@ export class UI {
     saveSettings(this.settings);
     // Dynamic strings (timers + suffixes) need to be recomputed in the new locale.
     this._textCache.clear();
+    this.onCharacterChanged();
     this.audio.ui();
   }
 
@@ -200,6 +226,14 @@ export class UI {
       btn.addEventListener('click', () => this.setMusic(btn.dataset.music === 'true'));
     });
 
+    // Character roster trigger + wheel.
+    this.charTrigger?.addEventListener('click', () => this.toggleCharacterMenu());
+    this.charWheelClose?.addEventListener('click', () => this.closeCharacterMenu());
+    this.charWheelDone?.addEventListener('click', () => this.closeCharacterMenu());
+    this.charWheel?.addEventListener('pointerdown', (e) => {
+      if (e.target === this.charWheel) this.closeCharacterMenu();
+    });
+
     // Power buttons: pointerdown for instant response, click only for keyboard.
     for (const [id, btn] of this.powerBtns) {
       btn.addEventListener('pointerdown', (e) => {
@@ -207,7 +241,17 @@ export class UI {
         e.preventDefault();
         this.audio.unlock();
         this.game.handlePower(id);
+        if (id === 'jump') {
+          this.game.setJumpHeld(true);
+          try { btn.setPointerCapture(e.pointerId); } catch { /* noop */ }
+        }
       });
+      if (id === 'jump') {
+        const releaseJump = () => this.game.setJumpHeld(false);
+        btn.addEventListener('pointerup', releaseJump);
+        btn.addEventListener('pointercancel', releaseJump);
+        btn.addEventListener('lostpointercapture', releaseJump);
+      }
       btn.addEventListener('click', (e) => {
         if (e.detail !== 0) return; // pointer clicks already handled on pointerdown
         this.audio.unlock();
@@ -228,6 +272,7 @@ export class UI {
   // ============================================================ pause / modal
   openSettings() {
     if (this.modal.classList.contains('open')) return;
+    if (this.charWheelOpen) this._hideCharacterWheel();
     this.game.setPaused(true);
     this.modal.classList.add('open');
     this.modal.setAttribute('aria-hidden', 'false');
@@ -256,6 +301,276 @@ export class UI {
   togglePause() {
     if (this.modal.classList.contains('open')) this.closeSettings();
     else this.openSettings();
+  }
+
+  /** Escape closes whichever overlay is open before falling back to pause. */
+  handleEscape() {
+    if (this.charWheelOpen) {
+      this.closeCharacterMenu();
+      return;
+    }
+    this.togglePause();
+  }
+
+  // ========================================================== character menu
+  _faceSvg(avatarId) {
+    return `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><use href="#${avatarId}" /></svg>`;
+  }
+
+  _buildCharacterWheel() {
+    if (!this.charWheelDial) return;
+    // Keep the decorative rings and centre; rebuild the selectable balls.
+    this.charWheelDial.querySelectorAll('.char-ball').forEach((el) => el.remove());
+    this.charBalls.clear();
+    const total = CHARACTER_LIST.length;
+    CHARACTER_LIST.forEach((entry, index) => {
+      const angle = -Math.PI / 2 + (index / total) * Math.PI * 2;
+      const x = 50 + Math.cos(angle) * 35.5;
+      const y = 50 + Math.sin(angle) * 35.5;
+      const ball = document.createElement('button');
+      ball.type = 'button';
+      ball.className = 'char-ball';
+      ball.dataset.char = entry.id;
+      ball.style.left = `${x.toFixed(2)}%`;
+      ball.style.top = `${y.toFixed(2)}%`;
+      ball.style.setProperty('--ball-rgb', entry.accentRgb || '120, 170, 255');
+      const locked = !!entry.locked;
+      const flag = locked
+        ? '<span class="char-ball-flag" aria-hidden="true"><svg class="icon"><use href="#i-lock" /></svg></span>'
+        : '<span class="char-ball-flag" aria-hidden="true"><svg class="icon"><use href="#i-check" /></svg></span>';
+      ball.innerHTML = `
+        <span class="char-ball-orb">
+          <span class="char-ball-face">${this._faceSvg(entry.avatar)}</span>
+          ${flag}
+        </span>
+        <span class="char-ball-name">${t(entry.nameKey)}</span>
+        <span class="char-ball-role">${t(entry.roleKey)}</span>
+      `;
+      ball.addEventListener('click', () => this._selectCharacter(entry.id));
+      ball.addEventListener('pointerenter', () => this._showCharacterDetail(entry.id));
+      ball.addEventListener('focus', () => this._showCharacterDetail(entry.id));
+      ball.addEventListener('pointerleave', () => {
+        if (this._detailCharId !== this.game.player.characterId) {
+          this._showCharacterDetail(this.game.player.characterId);
+        }
+      });
+      ball.addEventListener('blur', () => {
+        if (this._detailCharId !== this.game.player.characterId) {
+          this._showCharacterDetail(this.game.player.characterId);
+        }
+      });
+      this.charWheelDial.appendChild(ball);
+      this.charBalls.set(entry.id, ball);
+    });
+    this._refreshCharacterWheel();
+    this._showCharacterDetail(this.game.player.characterId);
+  }
+
+  _refreshCharacterWheel() {
+    const activeId = this.game.player.characterId;
+    for (const [id, ball] of this.charBalls) {
+      const entry = getCharacter(id);
+      const active = id === activeId;
+      ball.classList.toggle('active', active);
+      ball.classList.toggle('locked', !!entry.locked);
+      ball.classList.toggle('detail-focus', this._detailCharId === id);
+      const flag = ball.querySelector('.char-ball-flag');
+      if (flag) {
+        const locked = !!entry.locked;
+        // Available, inactive heroes keep the check badge hidden.
+        flag.style.display = locked || active ? '' : 'none';
+        const use = flag.querySelector('use');
+        if (use) use.setAttribute('href', locked ? '#i-lock' : '#i-check');
+      }
+      const label = t(entry.nameKey);
+      ball.setAttribute('aria-label', entry.locked
+        ? `${label} · ${t('char.locked.badge')}`
+        : active
+          ? `${label} · ${t('char.inUse')}`
+          : `${t('char.select')}: ${label}`);
+      ball.setAttribute('aria-pressed', String(active));
+    }
+    if (this.charWheelCenter) {
+      const detail = getCharacter(this._detailCharId || activeId);
+      this.charWheelCenter.innerHTML = this._faceSvg(detail.avatar);
+      this.charWheelCenter.style.borderColor = `rgba(${detail.accentRgb || '255, 210, 63'}, 0.8)`;
+    }
+  }
+
+  _showCharacterDetail(id) {
+    const entry = getCharacter(id);
+    this._detailCharId = entry.id;
+    this._refreshCharacterWheel();
+    if (!this.charWheelDetail) return;
+    const activeId = this.game.player.characterId;
+    const active = entry.id === activeId;
+    const locked = !!entry.locked;
+    this.charWheelDetail.style.setProperty('--detail-rgb', entry.accentRgb || '255, 210, 63');
+    const badge = locked
+      ? `<span class="char-detail-badge is-locked">${t('char.locked.badge')}</span>`
+      : active
+        ? `<span class="char-detail-badge is-active">${t('char.active.badge')}</span>`
+        : `<span class="char-detail-badge">${t('char.unlocked.badge')}</span>`;
+
+    let abilitiesHtml = '';
+    if (!locked) {
+      const items = [];
+      if (entry.jump) items.push({ key: '␣', meta: entry.jump });
+      for (const id of POWER_IDS) {
+        const meta = entry.powers?.[id];
+        if (meta) items.push({ key: POWER_KEY_HINTS[id] || id.toUpperCase(), meta });
+      }
+      abilitiesHtml = `
+        <div class="char-detail-abilities" aria-label="${t('char.abilities')}">
+          ${items.map(({ key, meta }) => `
+            <div class="char-ability" style="--ab-rgb:${meta.accentRgb || '140, 200, 255'}">
+              <span class="char-ability-icon" aria-hidden="true"><svg class="icon"><use href="#${meta.icon}" /></svg></span>
+              <span class="char-ability-copy">
+                <span class="char-ability-top">
+                  <span class="char-ability-name">${t(meta.nameKey)}</span>
+                  <span class="char-ability-key">${key}</span>
+                </span>
+                <span class="char-ability-desc">${t(meta.descKey)}</span>
+              </span>
+            </div>`).join('')}
+        </div>`;
+    }
+
+    this.charWheelDetail.innerHTML = `
+      <div class="char-detail-head">
+        <span class="char-detail-avatar" aria-hidden="true">${this._faceSvg(entry.avatar)}</span>
+        <span class="char-detail-titles">
+          <span class="char-detail-name">${t(entry.nameKey)}</span>
+          <span class="char-detail-role">${t(entry.roleKey)}</span>
+        </span>
+        ${badge}
+      </div>
+      <p class="char-detail-bio">${t(entry.bioKey)}</p>
+      ${abilitiesHtml}
+      <p class="char-detail-note">${t(entry.noteKey)}${entry.flightTipKey ? ` · ${t(entry.flightTipKey)}` : ''}</p>
+    `;
+  }
+
+  _selectCharacter(id) {
+    const entry = getCharacter(id);
+    if (entry.locked) {
+      const ball = this.charBalls.get(id);
+      if (ball) {
+        ball.classList.remove('denied');
+        void ball.offsetWidth;
+        ball.classList.add('denied');
+        window.setTimeout(() => ball.classList.remove('denied'), 360);
+      }
+      this._showCharacterDetail(id);
+      this.audio.ui();
+      this.toast(t('char.locked.deny'), 'toast--info');
+      return;
+    }
+    const current = this.game.player.characterId;
+    if (id === current) {
+      this.closeCharacterMenu();
+      return;
+    }
+    const ok = this.game.setCharacter(id);
+    if (ok || this.game.player.characterId === id) {
+      this._detailCharId = id;
+      this._refreshCharacterWheel();
+      if (this.charWheelOpen) window.setTimeout(() => this.closeCharacterMenu(), 120);
+    }
+  }
+
+  openCharacterMenu() {
+    if (this.charWheelOpen) return;
+    if (this.modal.classList.contains('open')) this.closeSettings();
+    this.charWheelOpen = true;
+    this.game.setPaused(true);
+    this.body.classList.add('char-wheel-open');
+    this.charWheel?.classList.add('open');
+    this.charWheel?.setAttribute('aria-hidden', 'false');
+    this._detailCharId = this.game.player.characterId;
+    this._buildCharacterWheel();
+    this.audio.ui();
+    window.setTimeout(() => {
+      if (this.charWheelOpen) {
+        try { this.charWheelClose?.focus({ preventScroll: true }); } catch { /* noop */ }
+      }
+    }, 80);
+  }
+
+  _hideCharacterWheel() {
+    this.charWheelOpen = false;
+    this.body.classList.remove('char-wheel-open');
+    this.charWheel?.classList.remove('open');
+    this.charWheel?.setAttribute('aria-hidden', 'true');
+  }
+
+  closeCharacterMenu() {
+    if (!this.charWheelOpen) return;
+    this._hideCharacterWheel();
+    if (!this.modal.classList.contains('open')) this.game.setPaused(false);
+    this.audio.ui();
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  }
+
+  toggleCharacterMenu() {
+    if (this.charWheelOpen) this.closeCharacterMenu();
+    else this.openCharacterMenu();
+  }
+
+  /** Re-render hero-specific HUD, power buttons, hints and roster state. */
+  onCharacterChanged() {
+    const entry = getCharacter(this.game.player.characterId);
+    const accentRgb = entry.accentRgb || '255, 210, 63';
+
+    // Body theme classes.
+    for (const el of [...this.body.classList]) {
+      if (el.startsWith('hero-')) this.body.classList.remove(el);
+    }
+    this.body.classList.add(`hero-${entry.id}`);
+
+    // Corner trigger.
+    if (this.charTriggerFace) this.charTriggerFace.innerHTML = this._faceSvg(entry.avatar);
+    this._setText(this.charTriggerName, t(entry.nameKey));
+
+    // Power cluster: icons, labels, accessibility names and accent colours.
+    const updatePower = (id, meta) => {
+      const btn = this.powerBtns.get(id);
+      if (!btn || !meta) return;
+      btn.style.setProperty('--accent', meta.accent || '#ffd23f');
+      btn.style.setProperty('--accent-rgb', meta.accentRgb || '255, 210, 63');
+      const use = btn.querySelector('.power-icon use');
+      if (use) use.setAttribute('href', `#${meta.icon}`);
+      const label = btn.querySelector('.power-label');
+      if (label) {
+        label.dataset.i18n = meta.shortKey;
+        label.textContent = t(meta.shortKey);
+      }
+      const fullName = t(meta.nameKey);
+      btn.dataset.i18nAria = meta.nameKey;
+      btn.dataset.i18nTitle = meta.nameKey;
+      btn.setAttribute('aria-label', fullName);
+      btn.setAttribute('title', fullName);
+    };
+    for (const id of POWER_IDS) updatePower(id, entry.powers?.[id]);
+    if (entry.jump) updatePower('jump', entry.jump);
+
+    // Control hints.
+    if (this.hintDesktop && entry.hintDesktop) {
+      this.hintDesktop.dataset.i18n = entry.hintDesktop;
+      this.hintDesktop.textContent = t(entry.hintDesktop);
+    }
+    if (this.hintTouch && entry.hintTouch) {
+      this.hintTouch.dataset.i18n = entry.hintTouch;
+      this.hintTouch.textContent = t(entry.hintTouch);
+    }
+
+    // Roster wheel labels/detail need to pick up the active hero + locale.
+    this._buildCharacterWheel();
+    this._detailCharId = entry.id;
+    this._showCharacterDetail(entry.id);
+    // Sync status pills right away (switching heroes clears vibration/flight/time stop).
+    this.update();
+    void accentRgb;
   }
 
   // ============================================================== feedback FX
@@ -406,6 +721,23 @@ export class UI {
     if (vibActive) {
       this._setText(this.vibLeftEl, `${Math.max(0, p.vibration.timeLeft).toFixed(1)}${t('status.seconds')}`);
       this._setStyle(this.vibProgress, '--progress', (Math.max(0, p.vibration.timeLeft) / p.vibration.duration).toFixed(3));
+    }
+
+    // Frozen targets pill (Superman's Freezing Breath).
+    const freeze = g.getFreezeState();
+    const freezeActive = freeze.count > 0;
+    this._setClass(this.freezePill, 'show', freezeActive);
+    if (freezeActive) {
+      this._setText(this.freezeLeftEl, `${Math.max(0, freeze.timeLeft).toFixed(1)}${t('status.seconds')}`);
+      this._setStyle(this.freezeProgress, '--progress', (freeze.timeLeft / Math.max(0.1, freeze.total)).toFixed(3));
+    }
+
+    // Flight pill (Superman double-jump).
+    const flightActive = !!p.flying;
+    this._setClass(this.flightPill, 'show', flightActive);
+    if (flightActive) {
+      this._setText(this.flightAltEl, `${Math.max(0, p.y).toFixed(1)}${t('unit.m')}`);
+      this._setStyle(this.flightProgress, '--progress', Math.max(0, Math.min(1, p.y / Math.max(1, p.flightMaxY))).toFixed(3));
     }
 
     // Power buttons: cooling radial sweep or live active countdown.
