@@ -614,6 +614,9 @@ export class Player {
     this.flying = false;
     this.doubleJumpUsed = false;
     this.jumpHeld = false;
+    this.flightUpHeld = false;
+    this.flightDownHeld = false;
+    this.sprintHeld = false;
     this.flightMaxY = FLIGHT_MAX_Y;
     this.flightTrailTimer = 0;
     this.flightGhostTimer = 0;
@@ -737,6 +740,7 @@ export class Player {
     // Reset transient combat state but keep the spatial position.
     this.y = 0; this.vy = 0; this.grounded = true; this.landTimer = 0;
     this.flying = false; this.doubleJumpUsed = false; this.jumpHeld = false;
+    this.flightUpHeld = false; this.flightDownHeld = false; this.sprintHeld = false;
     this.flightTrailTimer = 0; this.flightGhostTimer = 0;
     this.vel.set(0, 0, 0); this.speed = 0;
     this.action = null; this.actionSlot = null; this.actionT = 0; this.actionDur = 0; this.actionFlags = {};
@@ -1081,6 +1085,9 @@ export class Player {
     this.flying = false;
     this.doubleJumpUsed = false;
     this.jumpHeld = false;
+    this.flightUpHeld = false;
+    this.flightDownHeld = false;
+    this.sprintHeld = false;
     this.flightTrailTimer = 0;
     this.flightGhostTimer = 0;
     this.speed = 0;
@@ -1337,14 +1344,8 @@ export class Player {
 
   _smPunchStrike(index, f, clock) {
     const target = this.game.findAimTarget(this, 3.9, 64);
-    const fist = this._anchorWorld(index === 0 ? 'fistL' : 'fistR', new THREE.Vector3());
     if (!target) {
       this.audio.punchTick(index);
-      const to = fist.clone().addScaledVector(f, 0.9);
-      this.effects.spawnArc({
-        from: fist.clone(), to, color: 0x8fc9ff, color2: 0xffffff, jitter: 0.15,
-        segments: 4, duration: 0.12, opacity: 0.7, clock: 'player', halo: false, endGlow: false,
-      });
       return;
     }
     const point = target.getTargetPoint(new THREE.Vector3());
@@ -1363,11 +1364,6 @@ export class Player {
     this.effects.spawnHitSpark({
       position: point.clone(), color: 0x8fc9ff, color2: 0xffffff,
       count: big ? 18 : 10, power: big ? 1.1 : 0.7, clock: 'player', light: big, ring: big,
-    });
-    this.effects.spawnArc({
-      from: fist.clone(), to: point.clone(), color: 0x9fd0ff, color2: 0xffffff,
-      jitter: 0.16, segments: 5, duration: 0.14, opacity: 0.85,
-      clock: 'player', halo: false, endGlow: true,
     });
     this.audio.punchHit(index + 2, big);
     this.game.shake(big ? 0.22 : 0.08);
@@ -1558,6 +1554,7 @@ export class Player {
     }
 
     // ------------------------------------------------------------ movement
+    this.sprintHeld = !!input.sprint;
     const action = this.action;
     let control = 1;
     if (action === 'attack1' || action === 'smPunch') control = 0.22;
@@ -1575,7 +1572,7 @@ export class Player {
         dx /= dl; dz /= dl;
         let sp = speedForIntensity(input.intensity) * control;
         if (this.vibration.active) sp *= 1.08;
-        if (this.flying) sp *= 1.15;
+        if (this.flying) sp *= this.sprintHeld ? 1.68 : 1.15;
         if (action === 'attack1' || action === 'smPunch') sp = Math.min(sp, 4.6);
         targetVx = dx * sp; targetVz = dz * sp;
         wantsMove = true;
@@ -1602,12 +1599,14 @@ export class Player {
 
     // Vertical motion / landing.
     if (this.flying) {
-      // Superman double-jump flight: hold jump to climb, release to glide down.
-      if (this.jumpHeld) {
-        this.vy = Math.min(7.2, this.vy + 14.5 * dt);
-      } else {
-        this.vy += (-1.55 - this.vy) * (1 - Math.exp(-2.8 * dt));
-      }
+      // Superman flight: altitude holds on its own. Ascend with Space/E/▲,
+      // descend with Q/▼ — releasing every control leaves him suspended.
+      const wantsUp = this.jumpHeld || this.flightUpHeld;
+      const wantsDown = this.flightDownHeld;
+      const targetVy = wantsUp ? 6.4 : (wantsDown ? -5.6 : 0);
+      const verticalRate = targetVy === 0 ? 6.5 : 10.5;
+      this.vy += (targetVy - this.vy) * (1 - Math.exp(-verticalRate * dt));
+      if (targetVy === 0 && Math.abs(this.vy) < 0.02) this.vy = 0;
       this.y += this.vy * dt;
       if (this.y >= this.flightMaxY) {
         this.y = this.flightMaxY;
@@ -1726,30 +1725,50 @@ export class Player {
     this.game.shake(0.22 + 0.28 * impact);
     const c = this.effects;
     const ground = new THREE.Vector3(this.pos.x, 0.06, this.pos.z);
-    c.spawnShockwave({ position: ground, radius: 2.6 + impact, duration: 0.42, color: 0xffd23f, color2: 0x6fe6ff, clock: 'player', thickness: 0.2, rings: 2 });
-    c.spawnBurst({
-      position: new THREE.Vector3(this.pos.x, 0.2, this.pos.z), count: 18, colors: [0xffd23f, 0xfff3b0, 0x7fe6ff],
-      speed: 5.5 + impact * 2, spread: 3.2, life: 0.45, size: 0.2, gravity: -16, clock: 'player', upBias: 0.35,
-    });
-    for (let i = 0; i < 3; i++) {
-      const a = Math.random() * TAU;
-      const from = new THREE.Vector3(this.pos.x + Math.cos(a) * 0.35, 0.12, this.pos.z + Math.sin(a) * 0.35);
-      const to = new THREE.Vector3(this.pos.x + Math.cos(a) * (1.7 + Math.random()), 0.15 + Math.random() * 0.2, this.pos.z + Math.sin(a) * (1.7 + Math.random()));
-      c.spawnArc({ from, to, color: 0xffd23f, color2: 0xfff7c8, jitter: 0.24, segments: 5, duration: 0.2, opacity: 0.9, clock: 'player', halo: false, endGlow: false });
+    if (this.characterId === 'flash') {
+      // Speedster landing: golden shockwave + running lightning.
+      c.spawnShockwave({ position: ground, radius: 2.6 + impact, duration: 0.42, color: 0xffd23f, color2: 0x6fe6ff, clock: 'player', thickness: 0.2, rings: 2 });
+      c.spawnBurst({
+        position: new THREE.Vector3(this.pos.x, 0.2, this.pos.z), count: 18, colors: [0xffd23f, 0xfff3b0, 0x7fe6ff],
+        speed: 5.5 + impact * 2, spread: 3.2, life: 0.45, size: 0.2, gravity: -16, clock: 'player', upBias: 0.35,
+      });
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * TAU;
+        const from = new THREE.Vector3(this.pos.x + Math.cos(a) * 0.35, 0.12, this.pos.z + Math.sin(a) * 0.35);
+        const to = new THREE.Vector3(this.pos.x + Math.cos(a) * (1.7 + Math.random()), 0.15 + Math.random() * 0.2, this.pos.z + Math.sin(a) * (1.7 + Math.random()));
+        c.spawnArc({ from, to, color: 0xffd23f, color2: 0xfff7c8, jitter: 0.24, segments: 5, duration: 0.2, opacity: 0.9, clock: 'player', halo: false, endGlow: false });
+      }
+      c.spawnPointLight({ position: new THREE.Vector3(this.pos.x, 0.6, this.pos.z), color: 0xffd23f, intensity: 14 + 10 * impact, distance: 9, duration: 0.3, clock: 'player' });
+    } else {
+      // Kryptonian landing: heavy dusty shockwave, no speedster lightning.
+      c.spawnShockwave({ position: ground, radius: 2.4 + impact, duration: 0.42, color: 0x8fc2ff, color2: 0xe8f2ff, clock: 'player', thickness: 0.22, rings: 2 });
+      c.spawnBurst({
+        position: new THREE.Vector3(this.pos.x, 0.22, this.pos.z), count: 16, colors: [0xbfd7ff, 0xe9f1ff, 0x8ea6c8],
+        speed: 5.2 + impact * 2, spread: 3.4, life: 0.42, size: 0.22, gravity: -14, clock: 'player', upBias: 0.35,
+      });
+      c.spawnPointLight({ position: new THREE.Vector3(this.pos.x, 0.6, this.pos.z), color: 0x9fc8ff, intensity: 12 + 8 * impact, distance: 9, duration: 0.3, clock: 'player' });
     }
-    c.spawnPointLight({ position: new THREE.Vector3(this.pos.x, 0.6, this.pos.z), color: 0xffd23f, intensity: 14 + 10 * impact, distance: 9, duration: 0.3, clock: 'player' });
     this.game.onPlayerLand?.(this, impact);
   }
 
   _updateTrails(dt) {
     const e = this.effects;
-    const superActive = this.speed > 15.8 && !this.action;
+    const superActive = this.characterId === 'flash' && this.speed > 15.8 && !this.action;
     const emitters = ['back', 'elbowL', 'elbowR', 'heelL', 'heelR'];
 
     // Initialize trail anchors when first needed so arcs never streak across the map.
     if (!this.trailInit) {
       for (const k of emitters) this._anchorWorld(k, this.trailLast[k]);
       this.trailInit = true;
+    }
+
+    // Superman flies under his own blue flight FX; no gold speedster lightning.
+    if (this.characterId !== 'flash') {
+      this.wasSuper = false;
+      this.superTrailTimer = 0;
+      this.superGhostTimer = 0;
+      for (const k of emitters) this._anchorWorld(k, this.trailLast[k]);
+      return;
     }
 
     if (superActive) {
@@ -1823,7 +1842,7 @@ export class Player {
   }
 
   _updatePunchFX(dt) {
-    if (this.action !== 'attack1') return;
+    if (this.characterId !== 'flash' || this.action !== 'attack1') return;
     const phase = (this.actionT / 0.05) * Math.PI;
     const s = Math.sin(phase);
     const useR = s >= 0;
@@ -1858,9 +1877,10 @@ export class Player {
       const back = this._anchorWorld('back', new THREE.Vector3());
       const heel = this._anchorWorld(Math.random() < 0.5 ? 'heelL' : 'heelR', new THREE.Vector3());
       const from = Math.random() < 0.55 ? back : heel;
+      const climbing = this.jumpHeld || this.flightUpHeld;
       const to = from.clone().add(new THREE.Vector3(
         (Math.random() - 0.5) * 0.8,
-        this.jumpHeld ? -0.9 - Math.random() * 0.8 : -0.35 - Math.random() * 0.5,
+        climbing ? -0.9 - Math.random() * 0.8 : -0.35 - Math.random() * 0.5,
         (Math.random() - 0.5) * 0.8,
       ));
       e.spawnArc({
@@ -1868,7 +1888,7 @@ export class Player {
         jitter: 0.2, segments: 4, duration: 0.18, opacity: 0.7,
         clock: 'player', halo: false, endGlow: false,
       });
-      if (this.jumpHeld && Math.random() < 0.5) {
+      if (climbing && Math.random() < 0.5) {
         e.spawnBurst({
           position: heel.clone(), count: 2, colors: [0x8fc2ff, 0xfff0c0],
           speed: 2.5, spread: 0.8, life: 0.22, size: 0.16, gravity: 1,

@@ -122,6 +122,24 @@ export class Game {
     if (this.player) this.player.jumpHeld = !!held && !this.paused;
   }
 
+  /** Held state of the dedicated run button. Sprint is never sticky. */
+  setSprintHeld(held) {
+    if (this.input) this.input.setRunHeld(!!held && !this.paused);
+  }
+
+  /** Held state of the flight climb/descend controls (keyboard E/Q or touch arrows). */
+  setFlightHeld(dir, held) {
+    if (!this.player) return;
+    const down = !!held && !this.paused;
+    if (dir === 'up') this.player.flightUpHeld = down;
+    else if (dir === 'down') this.player.flightDownHeld = down;
+  }
+
+  /** True while Shift or the run button is held. */
+  isSprintActive() {
+    return !this.paused && !!this.input?.sprintActive;
+  }
+
   /** Silently clear Time Stop without releasing held damage (used on hero swap/reset). */
   _clearTimeStopSilent() {
     const ts = this.timeStop;
@@ -699,6 +717,7 @@ export class Game {
   }
 
   onSuperRunStart(player) {
+    if (player.characterId !== 'flash') return;
     this.audio.dashBurst();
     const dir = new THREE.Vector3(Math.sin(player.heading), 0, Math.cos(player.heading));
     this.effects.spawnSpeedBurst({

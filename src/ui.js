@@ -80,6 +80,9 @@ export class UI {
     document.querySelectorAll('.power-btn[data-power]').forEach((btn) => {
       this.powerBtns.set(btn.dataset.power, btn);
     });
+    this.runBtn = $('run-btn');
+    this.flightControls = $('flight-controls');
+    this.flightBtns = [...document.querySelectorAll('.flight-btn[data-flight]')];
 
     // ----- character roster / status pills
     this.charTrigger = $('character-open');
@@ -257,6 +260,64 @@ export class UI {
         this.audio.unlock();
         this.game.handlePower(id);
       });
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+
+    // Hold-to-run button: sprint is active only while pressed.
+    if (this.runBtn) {
+      const pressRun = (e) => {
+        if (e.button !== undefined && e.button > 0) return;
+        e.preventDefault();
+        this.audio.unlock();
+        this.game.setSprintHeld(true);
+        this.runBtn.classList.add('pressed');
+        try { this.runBtn.setPointerCapture(e.pointerId); } catch { /* noop */ }
+      };
+      const releaseRun = () => {
+        this.game.setSprintHeld(false);
+        this.runBtn.classList.remove('pressed');
+      };
+      this.runBtn.addEventListener('pointerdown', pressRun);
+      this.runBtn.addEventListener('pointerup', releaseRun);
+      this.runBtn.addEventListener('pointercancel', releaseRun);
+      this.runBtn.addEventListener('lostpointercapture', releaseRun);
+      this.runBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+      this.runBtn.addEventListener('keydown', (e) => {
+        if (e.code !== 'Space' && e.code !== 'Enter') return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) this.game.setSprintHeld(true);
+        this.runBtn.classList.add('pressed');
+      });
+      this.runBtn.addEventListener('keyup', (e) => {
+        if (e.code !== 'Space' && e.code !== 'Enter') return;
+        e.preventDefault();
+        e.stopPropagation();
+        this.game.setSprintHeld(false);
+        this.runBtn.classList.remove('pressed');
+      });
+      this.runBtn.addEventListener('blur', releaseRun);
+    }
+
+    // Hold-to-climb / hold-to-descend buttons, revealed while flying.
+    for (const btn of this.flightBtns) {
+      const dir = btn.dataset.flight;
+      const pressFlight = (e) => {
+        if (e.button !== undefined && e.button > 0) return;
+        e.preventDefault();
+        this.audio.unlock();
+        this.game.setFlightHeld(dir, true);
+        btn.classList.add('pressed');
+        try { btn.setPointerCapture(e.pointerId); } catch { /* noop */ }
+      };
+      const releaseFlight = () => {
+        this.game.setFlightHeld(dir, false);
+        btn.classList.remove('pressed');
+      };
+      btn.addEventListener('pointerdown', pressFlight);
+      btn.addEventListener('pointerup', releaseFlight);
+      btn.addEventListener('pointercancel', releaseFlight);
+      btn.addEventListener('lostpointercapture', releaseFlight);
       btn.addEventListener('contextmenu', (e) => e.preventDefault());
     }
 
@@ -732,12 +793,34 @@ export class UI {
       this._setStyle(this.freezeProgress, '--progress', (freeze.timeLeft / Math.max(0.1, freeze.total)).toFixed(3));
     }
 
-    // Flight pill (Superman double-jump).
+    // Flight pill + on-screen altitude controls (Superman double-jump).
     const flightActive = !!p.flying;
     this._setClass(this.flightPill, 'show', flightActive);
+    this._setClass(this.flightControls, 'show', flightActive);
+    if (this.flightControls) {
+      const hidden = String(!flightActive);
+      if (this.flightControls.getAttribute('aria-hidden') !== hidden) {
+        this.flightControls.setAttribute('aria-hidden', hidden);
+      }
+    }
     if (flightActive) {
       this._setText(this.flightAltEl, `${Math.max(0, p.y).toFixed(1)}${t('unit.m')}`);
       this._setStyle(this.flightProgress, '--progress', Math.max(0, Math.min(1, p.y / Math.max(1, p.flightMaxY))).toFixed(3));
+    }
+    for (const btn of this.flightBtns) {
+      const dir = btn.dataset.flight;
+      const held = dir === 'up' ? (p.flightUpHeld || p.jumpHeld) : p.flightDownHeld;
+      this._setClass(btn, 'active', flightActive && held);
+    }
+
+    // Hold-to-run button state mirrors Shift or the HUD button.
+    const sprintActive = g.isSprintActive();
+    this._setClass(this.runBtn, 'active', sprintActive);
+    if (this.runBtn) {
+      const pressed = String(sprintActive);
+      if (this.runBtn.getAttribute('aria-pressed') !== pressed) {
+        this.runBtn.setAttribute('aria-pressed', pressed);
+      }
     }
 
     // Power buttons: cooling radial sweep or live active countdown.
@@ -763,8 +846,8 @@ export class UI {
       }
     }
 
-    // Super-run tag under the joystick.
-    const superOn = p.speed > 15.8 && !p.action;
+    // Super-run tag under the joystick (Flash's speedster signature).
+    const superOn = p.characterId === 'flash' && p.speed > 15.8 && !p.action;
     if (superOn !== this._superOn) {
       this._superOn = superOn;
       this.body.classList.toggle('super-run', superOn);

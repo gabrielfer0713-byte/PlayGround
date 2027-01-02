@@ -30,9 +30,10 @@ export class InputController {
     this.analog = { x: 0, y: 0, magnitude: 0, pointerId: null };
     this.keyboardHold = 0;
     this.joyTravel = 42;
+    this.runHeld = false;
 
     // Cached output, refreshed once per simulation frame.
-    this.state = { x: 0, y: 0, intensity: 0, active: false };
+    this.state = { x: 0, y: 0, intensity: 0, active: false, sprint: false };
 
     this._bindKeyboard();
     this._bindJoystick();
@@ -47,11 +48,25 @@ export class InputController {
   reset() {
     this.keys.clear();
     this.keyboardHold = 0;
+    this.runHeld = false;
     this._setAnalog(0, 0);
     this.analog.pointerId = null;
     this.joystickEl.classList.remove('active');
     this.knobEl.style.transform = 'translate3d(0,0,0)';
     this.callbacks.onJumpHeld?.(false);
+    this.callbacks.onSprintHeld?.(false);
+    this.callbacks.onFlightHeld?.('up', false);
+    this.callbacks.onFlightHeld?.('down', false);
+  }
+
+  /** Held state of the on-screen run button (shift is read from keys). */
+  setRunHeld(held) {
+    this.runHeld = !!held && this.enabled;
+  }
+
+  /** True while sprint/run is being held via Shift or the run button. */
+  get sprintActive() {
+    return this.enabled && (this.runHeld || this.isDown('ShiftLeft') || this.isDown('ShiftRight'));
   }
 
   // ---------------------------------------------------------------- keyboard
@@ -69,6 +84,11 @@ export class InputController {
       if (!this.enabled) return;
       if (e.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (e.code === 'KeyE' || e.code === 'KeyQ') {
+        if (!e.repeat) this.callbacks.onFlightHeld?.(e.code === 'KeyE' ? 'up' : 'down', true);
+        this.keys.add(e.code);
+        return;
+      }
       const power = POWER_KEYS[e.code];
       if (power) {
         if (!e.repeat) {
@@ -85,15 +105,22 @@ export class InputController {
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
       if (e.code === 'Space') this.callbacks.onJumpHeld?.(false);
+      if (e.code === 'KeyE' || e.code === 'KeyQ') {
+        this.callbacks.onFlightHeld?.(e.code === 'KeyE' ? 'up' : 'down', false);
+      }
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
+      this.runHeld = false;
       this.analog.pointerId = null;
       this._setAnalog(0, 0);
       this.joystickEl.classList.remove('active');
       this.knobEl.style.transform = 'translate3d(0,0,0)';
       this.callbacks.onJumpHeld?.(false);
+      this.callbacks.onSprintHeld?.(false);
+      this.callbacks.onFlightHeld?.('up', false);
+      this.callbacks.onFlightHeld?.('down', false);
     });
   }
 
@@ -214,9 +241,11 @@ export class InputController {
       this.state.y = 0;
       this.state.intensity = 0;
       this.state.active = false;
+      this.state.sprint = false;
       return this.state;
     }
 
+    const sprint = this.sprintActive;
     const kx = (KEY_RIGHT.some((k) => this.keys.has(k)) ? 1 : 0) - (KEY_LEFT.some((k) => this.keys.has(k)) ? 1 : 0);
     const ky = (KEY_FORWARD.some((k) => this.keys.has(k)) ? 1 : 0) - (KEY_BACK.some((k) => this.keys.has(k)) ? 1 : 0);
     const keyActive = kx !== 0 || ky !== 0;
@@ -230,14 +259,13 @@ export class InputController {
       // Preserve raw stick direction even when magnitude < 1 (walking tilt).
       x = this.analog.x * inv;
       y = this.analog.y * inv;
-      intensity = this.analog.magnitude;
+      intensity = sprint ? 1 : this.analog.magnitude;
       active = true;
     } else if (keyActive) {
       const len = Math.hypot(kx, ky);
       x = kx / len;
       y = ky / len;
-      const forceRun = this.isDown('ShiftLeft') || this.isDown('ShiftRight');
-      intensity = forceRun ? 1 : Math.min(1, 0.54 + this.keyboardHold * 0.62);
+      intensity = sprint ? 1 : Math.min(1, 0.54 + this.keyboardHold * 0.62);
       active = true;
     }
 
@@ -245,6 +273,7 @@ export class InputController {
     this.state.y = y;
     this.state.intensity = active ? intensity : 0;
     this.state.active = active;
+    this.state.sprint = sprint;
     return this.state;
   }
 }

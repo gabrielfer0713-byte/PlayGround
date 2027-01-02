@@ -23,6 +23,9 @@
         <symbol id="i-vibrate" viewBox="0 0 24 24"><path d="M2 10v4M5.5 7v10M9 3.5v17M12.5 8v8M16 5v14M19.5 8.5v7M22 10.5v3"/></symbol>
         <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6.8V12l3.6 2.1"/><path d="M3 3.5 5.6 6M21 3.5 18.4 6"/></symbol>
         <symbol id="i-jump" viewBox="0 0 24 24"><path d="M12 17V5M6.5 10.5 12 5l5.5 5.5M5 21h14"/></symbol>
+        <symbol id="i-run" viewBox="0 0 24 24"><path d="M3 7h8.5M2 12h10.5M3 17h8.5"/><path d="m14.5 7 5 5-5 5"/></symbol>
+        <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5"/></symbol>
+        <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M6.5 13.5 12 19l5.5-5.5"/></symbol>
         <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
         <symbol id="i-landscape" viewBox="0 0 24 24"><rect x="2.2" y="6.5" width="19.6" height="11" rx="2.4"/><path d="M9 20.5h6"/></symbol>
         <symbol id="i-portrait" viewBox="0 0 24 24"><rect x="6.5" y="2.2" width="11" height="19.6" rx="2.4"/><path d="M10 19h4"/></symbol>
@@ -209,7 +212,27 @@
         <span class="joystick-caption" data-i18n="controls.camera">Arraste para girar a câmera</span>
       </div>
 
-      <!-- Bottom-right powers -->
+      <!-- Bottom-right controls: run rail + powers -->
+      <div class="action-dock" id="action-dock">
+      <div class="control-rail">
+        <div class="flight-controls" id="flight-controls" aria-hidden="true">
+          <button type="button" class="flight-btn" id="flight-up-btn" data-flight="up" data-i18n-aria="flight.up" data-i18n-title="flight.up">
+            <svg class="icon"><use href="#i-arrow-up" /></svg>
+            <kbd class="flight-key">E</kbd>
+          </button>
+          <button type="button" class="flight-btn" id="flight-down-btn" data-flight="down" data-i18n-aria="flight.down" data-i18n-title="flight.down">
+            <svg class="icon"><use href="#i-arrow-down" /></svg>
+            <kbd class="flight-key">Q</kbd>
+          </button>
+        </div>
+        <button type="button" class="run-btn" id="run-btn" aria-pressed="false" data-i18n-aria="run.name" data-i18n-title="run.name">
+          <span class="run-face">
+            <svg class="icon run-icon"><use href="#i-run" /></svg>
+            <kbd class="run-key">⇧</kbd>
+          </span>
+          <span class="run-label" data-i18n="run.short">Correr</span>
+        </button>
+      </div>
       <div class="power-cluster" id="power-cluster">
         <button type="button" class="power-btn p-p1" data-power="p1" data-i18n-aria="power.1.name" data-i18n-title="power.1.name">
           <span class="power-face">
@@ -263,6 +286,7 @@
           </span>
           <span class="power-label" data-i18n="jump.short">Salto</span>
         </button>
+      </div>
       </div>
     </div>
 

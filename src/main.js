@@ -52,6 +52,8 @@ try {
     callbacks: {
       onPower: (id) => game.handlePower(id),
       onJumpHeld: (held) => game.setJumpHeld(held),
+      onSprintHeld: (held) => game.setSprintHeld(held),
+      onFlightHeld: (dir, held) => game.setFlightHeld(dir, held),
       onEscape: () => ui.handleEscape(),
       onCharacterMenu: () => ui.toggleCharacterMenu(),
       onCameraDrag: (dx, dy) => stage.dragCamera(dx, dy),
