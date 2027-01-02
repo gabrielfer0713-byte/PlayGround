@@ -97,9 +97,6 @@ export class UI {
     this.freezePill = $('freeze-pill');
     this.freezeLeftEl = $('freeze-left');
     this.freezeProgress = $('freeze-progress');
-    this.flightPill = $('flight-pill');
-    this.flightAltEl = $('flight-alt');
-    this.flightProgress = $('flight-progress');
     this.hintDesktop = document.querySelector('.hint-desktop');
     this.hintTouch = document.querySelector('.hint-touch');
     this.charBalls = new Map();
@@ -793,19 +790,14 @@ export class UI {
       this._setStyle(this.freezeProgress, '--progress', (freeze.timeLeft / Math.max(0.1, freeze.total)).toFixed(3));
     }
 
-    // Flight pill + on-screen altitude controls (Superman double-jump).
+    // On-screen altitude controls (Superman double-jump).
     const flightActive = !!p.flying;
-    this._setClass(this.flightPill, 'show', flightActive);
     this._setClass(this.flightControls, 'show', flightActive);
     if (this.flightControls) {
       const hidden = String(!flightActive);
       if (this.flightControls.getAttribute('aria-hidden') !== hidden) {
         this.flightControls.setAttribute('aria-hidden', hidden);
       }
-    }
-    if (flightActive) {
-      this._setText(this.flightAltEl, `${Math.max(0, p.y).toFixed(1)}${t('unit.m')}`);
-      this._setStyle(this.flightProgress, '--progress', Math.max(0, Math.min(1, p.y / Math.max(1, p.flightMaxY))).toFixed(3));
     }
     for (const btn of this.flightBtns) {
       const dir = btn.dataset.flight;

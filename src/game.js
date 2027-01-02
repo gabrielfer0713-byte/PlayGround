@@ -969,7 +969,6 @@ export class Game {
 
   onFlightStart(player) {
     this.audio.flightOn();
-    this.ui?.toast(t('toast.flightOn'), 'toast--hero');
     this.effects.spawnShockwave({
       position: new THREE.Vector3(player.pos.x, 0.07, player.pos.z), radius: 2.8, duration: 0.42,
       color: 0x8fc9ff, color2: 0xffd27a, clock: 'player', thickness: 0.18, glow: true, rings: 2,
@@ -984,7 +983,6 @@ export class Game {
 
   onFlightEnd(player) {
     this.audio.flightOff();
-    this.ui?.toast(t('toast.flightOff'), 'toast--info');
   }
 
   // ==================================================================== helpers
