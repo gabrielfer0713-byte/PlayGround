@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="pt-BR" data-orientation="landscape">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#070b18" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a1730'/%3E%3Cpath d='M36 6 15 36h12l-3 22 25-32H35z' fill='%23ffc42e'/%3E%3C/svg%3E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <title>VOLT RUNNER — Protocolo Fenda Temporal</title>
+</head>
+<body>
+  <!-- Ícones SVG reutilizáveis -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M13.6 1.8 3.8 13.6h6.1L8.7 22.2l10.4-12.7h-6.4z"/></symbol>
+      <symbol id="i-fist" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M6.5 11V7.2a1.6 1.6 0 0 1 3.2 0V10m0-3.9a1.6 1.6 0 0 1 3.2 0V10m0-3a1.6 1.6 0 0 1 3.2 0v4m0-2a1.6 1.6 0 0 1 3.1 0v4.6c0 3.9-2.5 7.1-6.6 7.1-3.1 0-4.8-1.3-6.3-3.8L4.9 13a1.6 1.6 0 0 1 2.7-1.6l1.8 2.2"/></symbol>
+      <symbol id="i-tornado" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M3 5h18M5 9h14M7 13h10M9 17h6M11 21h2"/></symbol>
+      <symbol id="i-wave" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M3 12h2l2-6 3 12 3-16 3 18 2.5-8H21"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8.2" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 8.6V13l3 1.8M9.5 2h5M12 2v2.8"/></symbol>
+      <symbol id="i-jump" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="M12 20V5m0 0-5 5m5-5 5 5M5 21h14"/></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54A.5.5 0 0 0 13.9 2h-3.8a.5.5 0 0 0-.5.42l-.36 2.54c-.58.24-1.12.56-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L2.7 8.48a.5.5 0 0 0 .12.64l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.14.24.42.34.68.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54c.04.24.25.42.5.42h3.8c.25 0 .46-.18.5-.42l.36-2.54c.58-.24 1.12-.56 1.62-.94l2.39.96c.26.12.54.02.68-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path fill="none" stroke="currentColor" stroke-width="1.8" d="M3.5 12h17M12 3c2.8 2.6 4 6 4 9s-1.2 6.4-4 9c-2.8-2.6-4-6-4-9s1.2-6.4 4-9z"/></symbol>
+      <symbol id="i-rotate" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M4 9.5A8.2 8.2 0 0 1 19.6 8M20 4v4.4h-4.4M20 14.5A8.2 8.2 0 0 1 4.4 16M4 20v-4.4h4.4"/></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M9 18V6l11-2v12M9 9l11-2"/><circle cx="6.5" cy="18" r="2.6" fill="currentColor"/><circle cx="17.5" cy="16" r="2.6" fill="currentColor"/></symbol>
+      <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4.5v15l12.5-7.5z"/></symbol>
+      <symbol id="i-trophy" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5A3.5 3.5 0 0 1 16.5 11M12 14v4m-4 2h8m-6-2h4v2H10z"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- Tela de carregamento -->
+  <div id="loading-screen">
+    <div class="loader-inner">
+      <div class="loader-bolt"><svg><use href="#i-bolt"/></svg></div>
+      <div class="loader-title">VOLT RUNNER</div>
+      <div class="loader-bar"><i></i></div>
+      <div class="loader-text" data-i18n="loading">CALIBRANDO O ACELERADOR...</div>
+    </div>
+  </div>
+
+  <main id="app">
+    <div id="shell" data-orientation="landscape" data-state="menu">
+      <canvas id="game-canvas" aria-label="Arena 3D do Volt Runner"></canvas>
+
+      <!-- Camadas de pós-efeitos em CSS -->
+      <div id="fx-vignette" aria-hidden="true"></div>
+      <div id="fx-speedlines" aria-hidden="true"></div>
+      <div id="fx-vibration-edge" aria-hidden="true"></div>
+      <div id="fx-timestop" aria-hidden="true">
+        <div class="ts-tint"></div>
+        <div class="ts-scan"></div>
+        <div class="ts-rings"><i></i><i></i><i></i></div>
+        <div class="ts-hud">
+          <div class="ts-hud-title"><svg><use href="#i-clock"/></svg><span data-i18n="tsStart"></span></div>
+          <div class="ts-hud-time"><b id="ts-count">10.0</b><small>s</small></div>
+          <div class="ts-hud-retained"><span data-i18n="retained"></span><b id="ts-pending">0</b></div>
+          <div class="ts-hud-hint" data-i18n="worldFrozen"></div>
+        </div>
+      </div>
+      <div id="fx-flash" aria-hidden="true"></div>
+
+      <!-- Etiquetas dos alvos e números de dano -->
+      <div id="target-tags" aria-hidden="true"></div>
+      <div id="damage-layer" aria-hidden="true"></div>
+      <div id="toasts" aria-live="polite"></div>
+
+      <!-- ================= MENU INICIAL ================= -->
+      <section id="start-screen" aria-label="Menu inicial">
+        <div class="menu-shade"></div>
+        <button id="btn-menu-gear" class="gear-btn menu-gear" type="button" aria-label="Settings" title="Settings">
+          <svg><use href="#i-gear"/></svg>
+        </button>
+        <div class="menu-panel">
+          <div class="eyebrow"><span class="eyebrow-dot"></span><span data-i18n="titleTop"></span></div>
+          <h1 class="logo" aria-label="Volt Runner">
+            <span class="logo-volt">VOLT</span>
+            <span class="logo-runner">RUNNER</span>
+          </h1>
+          <div class="title-rule"><i></i><span data-i18n="tagline"></span><i></i></div>
+          <p class="menu-intro" data-i18n="intro"></p>
+
+          <div class="menu-actions">
+            <button id="btn-start" class="btn btn-primary" type="button" aria-label="Start">
+              <span class="btn-shine"></span>
+              <svg class="btn-ico"><use href="#i-play"/></svg>
+              <span data-i18n="start"></span>
+            </button>
+            <button id="btn-menu-settings" class="btn btn-ghost" type="button">
+              <svg class="btn-ico"><use href="#i-gear"/></svg>
+              <span data-i18n="settings"></span>
+            </button>
+          </div>
+
+          <div class="feature-list" aria-hidden="true">
+            <div class="feature"><span class="f-ico gold"><svg><use href="#i-fist"/></svg></span><span data-i18n="p1Full"></span></div>
+            <div class="feature"><span class="f-ico gold"><svg><use href="#i-bolt"/></svg></span><span data-i18n="p2Full"></span></div>
+            <div class="feature"><span class="f-ico cyan"><svg><use href="#i-tornado"/></svg></span><span data-i18n="p3Full"></span></div>
+            <div class="feature"><span class="f-ico cyan"><svg><use href="#i-wave"/></svg></span><span data-i18n="p4Full"></span></div>
+            <div class="feature wide"><span class="f-ico red"><svg><use href="#i-clock"/></svg></span><span data-i18n="ultFull"></span><b>10s</b></div>
+          </div>
+
+          <p class="menu-hint" data-i18n="hintDesktop"></p>
+        </div>
+        <div class="menu-tag"><span class="live-dot"></span><span data-i18n="trialTag"></span><b>· 120s</b></div>
+        <div class="menu-corner" aria-hidden="true"></div>
+      </section>
+
+      <!-- ================= HUD DE JOGO ================= -->
+      <div id="hud" aria-hidden="true">
+        <div class="hud-top">
+          <div class="glass-card objective-card">
+            <div class="card-kicker"><svg><use href="#i-target"/></svg><span id="obj-kicker">SENTINELAS</span><b id="obj-count">0/8</b></div>
+            <div class="obj-title" data-i18n="objective"></div>
+            <div class="pips" id="obj-pips"></div>
+          </div>
+
+          <div class="glass-card timer-card" id="timer-card">
+            <div class="card-label" data-i18n="timeLabel"></div>
+            <div class="timer-digits" id="timer-digits">02:00</div>
+          </div>
+
+          <div class="hud-right">
+            <div class="glass-card score-card">
+              <div class="card-label" data-i18n="scoreLabel"></div>
+              <div class="score-digits" id="score-digits">0</div>
+            </div>
+            <button id="btn-gear" class="gear-btn" type="button" aria-label="Settings" title="Settings">
+              <svg><use href="#i-gear"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="combo-card" id="combo-card">
+          <div class="combo-row"><span data-i18n="comboLabel"></span><b id="combo-mult">x1.0</b></div>
+          <div class="combo-value" id="combo-value">0</div>
+          <div class="combo-bar"><i id="combo-bar-fill"></i></div>
+        </div>
+
+        <div class="phase-banner" id="phase-banner">
+          <svg><use href="#i-wave"/></svg>
+          <div><b data-i18n="phaseOn"></b><span data-i18n="phaseHint"></span></div>
+          <em id="phase-time">7.0s</em>
+        </div>
+
+        <div class="locomotion-chip" id="locomotion-chip"><i></i><span id="locomotion-text"></span></div>
+
+        <!-- Analógico virtual -->
+        <div id="joystick-zone" aria-label="Joystick de movimento">
+          <div class="joy-ring"></div>
+          <div class="joy-arrows"><i class="up"></i><i class="right"></i><i class="down"></i><i class="left"></i></div>
+          <div id="joystick-knob"><svg><use href="#i-bolt"/></svg></div>
+        </div>
+
+        <!-- Botões de ação -->
+        <div id="action-deck">
+          <button class="act-btn power" data-action="p1" data-slot="p1" type="button" data-i18n-title="p1Full">
+            <span class="btn-ring"></span>
+            <span class="act-icon"><svg><use href="#i-fist"/></svg></span>
+            <span class="act-label" data-i18n="p1"></span>
+            <span class="act-key">J</span>
+            <span class="act-cd"></span>
+            <span class="act-hold"></span>
+          </button>
+          <button class="act-btn power" data-action="p2" data-slot="p2" type="button" data-i18n-title="p2Full">
+            <span class="btn-ring"></span>
+            <span class="act-icon"><svg><use href="#i-bolt"/></svg></span>
+            <span class="act-label" data-i18n="p2"></span>
+            <span class="act-key">K</span>
+            <span class="act-cd"></span>
+          </button>
+          <button class="act-btn power" data-action="p3" data-slot="p3" type="button" data-i18n-title="p3Full">
+            <span class="btn-ring"></span>
+            <span class="act-icon"><svg><use href="#i-tornado"/></svg></span>
+            <span class="act-label" data-i18n="p3"></span>
+            <span class="act-key">L</span>
+            <span class="act-cd"></span>
+          </button>
+          <button class="act-btn power" data-action="p4" data-slot="p4" type="button" data-i18n-title="p4Full">
+            <span class="btn-ring"></span>
+            <span class="act-icon"><svg><use href="#i-wave"/></svg></span>
+            <span class="act-label" data-i18n="p4"></span>
+            <span class="act-key">I</span>
+            <span class="act-cd"></span>
+          </button>
+          <button class="act-btn jump" data-action="jump" data-slot="jump" type="button" data-i18n-title="jump">
+            <span class="act-icon"><svg><use href="#i-jump"/></svg></span>
+            <span class="act-label" data-i18n="jump"></span>
+            <span class="act-key">␣</span>
+          </button>
+          <button class="act-btn ultimate" data-action="ult" data-slot="ult" type="button" data-i18n-title="ultFull">
+            <span class="btn-ring"></span>
+            <span class="ult-orb"></span>
+            <span class="act-icon"><svg><use href="#i-clock"/></svg></span>
+            <span class="ult-text"><b data-i18n="ult"></b><small>10s · Q</small></span>
+            <span class="act-cd"></span>
+          </button>
+        </div>
+
+        <div class="hud-footnote" data-i18n="hintDesktop"></div>
+      </div>
+
+      <!-- ================= MODAL DE CONFIGURAÇÕES / PAUSA ================= -->
+      <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="modal-card settings-card">
+          <div class="modal-head">
+            <div class="modal-head-icon"><svg><use href="#i-gear"/></svg></div>
+            <div class="modal-head-text">
+              <h2 id="settings-title" data-i18n="pauseTitle"></h2>
+              <p data-i18n="pauseSub"></p>
+            </div>
+            <button id="btn-settings-close" class="icon-btn" type="button" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+          </div>
+
+          <div class="settings-body">
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-ico"><svg><use href="#i-globe"/></svg></span>
+                <div><h3 data-i18n="language"></h3><p>PT-BR · EN · 日本語 · ES</p></div>
+              </div>
+              <div class="segmented lang-seg" id="lang-seg" role="group" aria-label="Language">
+                <button type="button" data-lang="pt">PT-BR</button>
+                <button type="button" data-lang="en">EN</button>
+                <button type="button" data-lang="ja">日本語</button>
+                <button type="button" data-lang="es">ES</button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-ico"><svg><use href="#i-rotate"/></svg></span>
+                <div><h3 data-i18n="orientation"></h3><p class="orient-note" id="orient-note"></p></div>
+              </div>
+              <div class="segmented orient-seg" id="orient-seg" role="group" aria-label="Screen orientation">
+                <button type="button" data-orient="landscape"><svg><use href="#i-rotate"/></svg><span data-i18n="landscape"></span></button>
+                <button type="button" data-orient="portrait"><svg class="rot90"><use href="#i-rotate"/></svg><span data-i18n="portrait"></span></button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-info">
+                <span class="setting-ico"><svg><use href="#i-music"/></svg></span>
+                <div><h3 data-i18n="music"></h3><p class="music-note" id="music-note"></p></div>
+              </div>
+              <button id="music-toggle" class="switch" type="button" role="switch" aria-checked="true">
+                <span class="switch-track"><i></i></span>
+                <span class="switch-label" id="music-state">Sim</span>
+              </button>
+            </div>
+          </div>
+
+          <p class="settings-note"><i></i><span data-i18n="settingsNote"></span></p>
+
+          <div class="modal-foot">
+            <button id="btn-restart" class="btn btn-ghost small" type="button">
+              <svg class="btn-ico"><use href="#i-rotate"/></svg><span data-i18n="restart"></span>
+            </button>
+            <button id="btn-resume" class="btn btn-primary small" type="button">
+              <svg class="btn-ico"><use href="#i-play"/></svg><span data-i18n="resume"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================= MODAL DE RESULTADO ================= -->
+      <div id="result-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        <div class="modal-card result-card">
+          <div class="result-burst" aria-hidden="true"></div>
+          <div class="result-badge" id="result-badge"><svg><use href="#i-trophy"/></svg></div>
+          <p class="result-kicker" data-i18n="trialTag"></p>
+          <h2 id="result-title">TREINAMENTO CONCLUÍDO</h2>
+          <p id="result-sub" class="result-sub"></p>
+          <div class="result-stats">
+            <div class="stat main"><span data-i18n="statScore"></span><b id="stat-score">0</b></div>
+            <div class="stat"><span data-i18n="statTime"></span><b id="stat-time">0s</b></div>
+            <div class="stat"><span data-i18n="statCombo"></span><b id="stat-combo">0</b></div>
+            <div class="stat"><span data-i18n="statDamage"></span><b id="stat-damage">0</b></div>
+            <div class="stat"><span data-i18n="statRetained"></span><b id="stat-retained">0</b></div>
+            <div class="stat"><span data-i18n="objectiveShort"></span><b id="stat-kills">0/8</b></div>
+          </div>
+          <div class="modal-foot">
+            <button id="btn-result-menu" class="btn btn-ghost small" type="button"><span data-i18n="menu"></span></button>
+            <button id="btn-result-again" class="btn btn-primary small" type="button">
+              <svg class="btn-ico"><use href="#i-play"/></svg><span data-i18n="playAgain"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
